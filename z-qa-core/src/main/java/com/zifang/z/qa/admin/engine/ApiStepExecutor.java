@@ -1,20 +1,32 @@
 package com.zifang.z.qa.admin.engine;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zifang.util.json.JsonUtil;
 import com.zifang.util.json.model.JsonObject;
+import com.zifang.z.qa.admin.domain.entity.QaChaosEventDO;
+import com.zifang.z.qa.admin.domain.entity.QaChaosExperimentDO;
 import com.zifang.z.qa.admin.domain.entity.QaEnvDO;
 import com.zifang.z.qa.admin.domain.entity.QaSuiteStepDO;
+import com.zifang.z.qa.admin.domain.mapper.QaChaosEventMapper;
+import com.zifang.z.qa.admin.domain.mapper.QaChaosExperimentMapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.net.HttpURLConnection;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,6 +48,11 @@ public class ApiStepExecutor {
     private static final Logger log = LogManager.getLogger(ApiStepExecutor.class);
 
     private static final Pattern VAR_PATTERN = Pattern.compile("\\$\\{([^}]+)\\}");
+
+    @Autowired(required = false)
+    private QaChaosExperimentMapper chaosExperimentMapper;
+    @Autowired(required = false)
+    private QaChaosEventMapper chaosEventMapper;
 
     /**
      * 执行单个 HTTP 步骤.
@@ -59,6 +76,7 @@ public class ApiStepExecutor {
         result.setVariablesBefore(JsonUtil.toJson(beforeCtx));
 
         long t0 = System.currentTimeMillis();
+        ChaosHit chaosHit = null;
         try {
             // 1. 替换变量
             Set<String> missingVars = new LinkedHashSet<>();
@@ -93,22 +111,28 @@ public class ApiStepExecutor {
                 return result;
             }
 
-            // 2. 真正发请求
-            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setRequestMethod(step.getMethod() != null ? step.getMethod() : "GET");
-            conn.setConnectTimeout(step.getTimeoutMs() != null ? step.getTimeoutMs() : 10000);
-            conn.setReadTimeout(step.getTimeoutMs() != null ? step.getTimeoutMs() : 10000);
-            conn.setDoInput(true);
-            for (Map.Entry<String, String> h : headers.entrySet()) {
-                conn.setRequestProperty(h.getKey(), h.getValue());
-            }
-            if (body != null && !body.isEmpty() && !"GET".equalsIgnoreCase(step.getMethod())) {
-                conn.setDoOutput(true);
-                conn.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+            // 2. 发请求；命中启用的混沌规则时按规则注入故障（延迟/错误/超时/断连）
+            String reqMethod = step.getMethod() != null && !step.getMethod().trim().isEmpty()
+                    ? step.getMethod().trim().toUpperCase(Locale.ROOT) : "GET";
+            int timeoutMs = step.getTimeoutMs() != null ? step.getTimeoutMs() : 10000;
+            chaosHit = resolveChaos(step, reqMethod, url);
+            HttpResp httpResp;
+            if (chaosHit != null && QaChaosSupport.FAULT_LATENCY.equals(chaosHit.fault.faultType)) {
+                sleepQuietly(chaosHit.fault.delayMs);
+                httpResp = doHttp(reqMethod, url, headers, body, timeoutMs);
+            } else if (chaosHit != null && QaChaosSupport.FAULT_HTTP_ERROR.equals(chaosHit.fault.faultType)) {
+                httpResp = new HttpResp(chaosHit.fault.status, chaosHit.fault.body);
+            } else if (chaosHit != null && QaChaosSupport.FAULT_TIMEOUT.equals(chaosHit.fault.faultType)) {
+                sleepQuietly(chaosHit.fault.delayMs);
+                throw new SocketTimeoutException("[CHAOS " + chaosHit.experiment.getCode() + "] injected timeout");
+            } else if (chaosHit != null && QaChaosSupport.FAULT_ABORT.equals(chaosHit.fault.faultType)) {
+                throw new SocketException("[CHAOS " + chaosHit.experiment.getCode() + "] injected connection abort");
+            } else {
+                httpResp = doHttp(reqMethod, url, headers, body, timeoutMs);
             }
 
-            int status = conn.getResponseCode();
-            String respBody = readBody(conn);
+            int status = httpResp.status;
+            String respBody = httpResp.body;
             result.setResponseStatus(status);
             result.setResponseBody(respBody);
 
@@ -123,7 +147,7 @@ public class ApiStepExecutor {
             String systemError = QaFailureClassifier.detectSystemError(status, respBody);
             if (systemError != null) {
                 result.setResult(QaStepStatus.FAIL_SYSTEM_ERROR);
-                result.setErrorMessage(systemError);
+                result.setErrorMessage(withChaos(systemError, chaosHit));
                 result.setAssertResults("{\"passed\": false, \"items\": [], \"skipped\": \"system_error_preempts_assert\"}");
                 return result;
             }
@@ -135,7 +159,7 @@ public class ApiStepExecutor {
                 JsonObject ar = JsonUtil.parseObject(assertResult);
                 if (!ar.getBoolean("passed")) {
                     result.setResult(QaStepStatus.FAIL_ASSERT);
-                    result.setErrorMessage("断言失败: " + ar.getJsonArray("items"));
+                    result.setErrorMessage(withChaos("断言失败: " + ar.getJsonArray("items"), chaosHit));
                 } else {
                     result.setResult(QaStepStatus.SUCCESS);
                 }
@@ -145,7 +169,7 @@ public class ApiStepExecutor {
                     result.setResult(QaStepStatus.SUCCESS);
                 } else {
                     result.setResult(QaStepStatus.FAIL_ASSERT);
-                    result.setErrorMessage("默认状态码断言未通过 (期望 2xx), 实得: " + status);
+                    result.setErrorMessage(withChaos("默认状态码断言未通过 (期望 2xx), 实得: " + status, chaosHit));
                 }
             }
             result.setAssertResults(assertResult);
@@ -153,8 +177,8 @@ public class ApiStepExecutor {
             log.error("Step execution failed: step={}, url={}", step.getStepNo(), result.getRequestUrl(), e);
             String classified = QaFailureClassifier.classifyThrown(e);
             result.setResult(classified);
-            result.setErrorMessage("执行异常[" + classified + "]: "
-                    + e.getClass().getSimpleName() + " " + e.getMessage());
+            result.setErrorMessage(withChaos("执行异常[" + classified + "]: "
+                    + e.getClass().getSimpleName() + " " + e.getMessage(), chaosHit));
         } finally {
             result.setDurationMs(System.currentTimeMillis() - t0);
             JsonObject afterCtx = new JsonObject();
@@ -164,6 +188,133 @@ public class ApiStepExecutor {
             result.setVariablesAfter(JsonUtil.toJson(afterCtx));
         }
         return result;
+    }
+
+    private static class HttpResp {
+        final int status;
+        final String body;
+
+        HttpResp(int status, String body) {
+            this.status = status;
+            this.body = body;
+        }
+    }
+
+    private static class ChaosHit {
+        final QaChaosExperimentDO experiment;
+        final QaChaosSupport.Fault fault;
+
+        ChaosHit(QaChaosExperimentDO experiment, QaChaosSupport.Fault fault) {
+            this.experiment = experiment;
+            this.fault = fault;
+        }
+    }
+
+    private HttpResp doHttp(String method, String url, Map<String, String> headers,
+                            String body, int timeoutMs) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            conn.setRequestMethod(method);
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
+            conn.setDoInput(true);
+            for (Map.Entry<String, String> h : headers.entrySet()) {
+                conn.setRequestProperty(h.getKey(), h.getValue());
+            }
+            if (body != null && !body.isEmpty() && !"GET".equals(method)) {
+                conn.setDoOutput(true);
+                conn.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            int status = conn.getResponseCode();
+            return new HttpResp(status, readBody(conn));
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private ChaosHit resolveChaos(QaSuiteStepDO step, String reqMethod, String url) {
+        if (chaosExperimentMapper == null) {
+            return null;
+        }
+        try {
+            List<QaChaosExperimentDO> rules = chaosExperimentMapper.selectList(
+                    new QueryWrapper<QaChaosExperimentDO>().eq("enabled", 1).orderByAsc("id"));
+            if (rules == null || rules.isEmpty()) {
+                return null;
+            }
+            for (QaChaosExperimentDO rule : rules) {
+                if (rule == null) {
+                    continue;
+                }
+                if (!QaChaosSupport.matches(rule.getMethod(), rule.getTargetPattern(), reqMethod, url)) {
+                    continue;
+                }
+                int rate = QaChaosSupport.normalizeRate(rule.getRatePercent());
+                if (rate < 100 && ThreadLocalRandom.current().nextInt(100) >= rate) {
+                    continue;
+                }
+                QaChaosSupport.Fault fault = QaChaosSupport.parseFault(rule.getFaultType(), rule.getFaultParams());
+                recordChaosEvent(rule, fault, step, reqMethod, url);
+                return new ChaosHit(rule, fault);
+            }
+        } catch (Exception e) {
+            log.warn("chaos resolve failed: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private void recordChaosEvent(QaChaosExperimentDO rule, QaChaosSupport.Fault fault,
+                                  QaSuiteStepDO step, String reqMethod, String url) {
+        if (chaosEventMapper == null) {
+            return;
+        }
+        try {
+            QaChaosEventDO event = new QaChaosEventDO();
+            event.setExperimentId(rule.getId());
+            event.setExperimentCode(rule.getCode());
+            event.setFaultType(fault.faultType);
+            event.setTargetMethod(reqMethod);
+            event.setTargetUrl(url);
+            event.setStepNo(step.getStepNo());
+            event.setStepName(step.getStepName());
+            event.setDetail(faultDetail(fault));
+            event.setGmtCreate(new Date());
+            chaosEventMapper.insert(event);
+        } catch (Exception e) {
+            log.warn("chaos event write failed: {}", e.getMessage());
+        }
+    }
+
+    private static String faultDetail(QaChaosSupport.Fault fault) {
+        if (QaChaosSupport.FAULT_LATENCY.equals(fault.faultType)) {
+            return "delayMs=" + fault.delayMs;
+        }
+        if (QaChaosSupport.FAULT_HTTP_ERROR.equals(fault.faultType)) {
+            return "status=" + fault.status;
+        }
+        if (QaChaosSupport.FAULT_TIMEOUT.equals(fault.faultType)) {
+            return "delayMs=" + fault.delayMs;
+        }
+        return "abort";
+    }
+
+    private static String withChaos(String message, ChaosHit chaos) {
+        if (chaos == null) {
+            return message;
+        }
+        String tag = "[CHAOS:" + chaos.experiment.getCode() + "/" + chaos.fault.faultType + "]";
+        return message == null || message.isEmpty() ? tag : message + " " + tag;
+    }
+
+    private static void sleepQuietly(long ms) {
+        if (ms <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private String readBody(HttpURLConnection conn) {

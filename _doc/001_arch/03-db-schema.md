@@ -3,7 +3,7 @@
 ## 执行入口
 
 DDL 已收口为**单一文件**：[`_doc/002_deploy/init/schema.sql`](../../_doc/002_deploy/init/schema.sql)。
-按第 1 / 2 / 3 段顺序执行即可，每段保留了原阶段注释，排查"某列是谁加的"时按小节标题定位。
+按第 1 / 2 / 3 / 4 段顺序执行即可，每段保留了原阶段注释，排查"某列是谁加的"时按小节标题定位。
 
 ```bash
 mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
@@ -14,7 +14,7 @@ mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
 目标库名 `oc`（第 3 段头注：MySQL 8.0.36，`sql_mode` 无 `ANSI_QUOTES`）。
 除 `DROP COLUMN` 外全部 `IF NOT EXISTS` / `MODIFY`，可重复执行。
 
-## 12 张表
+## 16 张表
 
 | 表 | 用途 |
 |----|------|
@@ -30,8 +30,12 @@ mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
 | `z_qa_e2e_session` | E2E 浏览器会话 |
 | `z_qa_e2e_action` | E2E 操作步骤 |
 | `z_qa_notify_log` | 通知投递日志 |
+| `z_qa_load_test` | 压测场景：目标 URL / 并发 / 时长 / 阈值 |
+| `z_qa_load_run` | 压测运行记录：状态 / 请求数 / 错误率 / QPS / 延迟分位 / 错误样本 |
+| `z_qa_chaos_experiment` | 混沌实验：目标模式 / 方法 / 故障类型与参数 / 注入概率 / 开关 |
+| `z_qa_chaos_event` | 混沌注入事件：命中的实验、请求、步骤与故障摘要 |
 
-全部表带 `tenant_code`（多租户隔离）与 `gmt_create` / `gmt_modified`。
+配置/台账表带 `tenant_code`（多租户隔离）与 `gmt_create` / `gmt_modified`；运行/事件日志表按需带 `tenant_code`，只带 `gmt_create`。
 
 ## 关键列
 
@@ -67,6 +71,14 @@ mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
 `target_type`（`suite` / `plan`）· `suite_id` / `plan_id` · `cron_expr` · `env_code` · `enabled` ·
 `notify_channels` · `notify_on_pass` / `notify_on_fail` ·
 `last_run_id` / `last_run_time` / `last_run_result` · **`next_run_time`**（自实现 cron 解析算出）
+
+### `z_qa_load_test` / `z_qa_load_run`
+`z_qa_load_test`：`code`（唯一）· `target_url` · `method` · `headers_json` · `body` · `concurrency` · `duration_sec` · `ramp_sec` · `timeout_ms` · `expected_status` · `max_error_rate_percent` · `max_p95_ms` · `enabled`
+`z_qa_load_run`：`load_test_id` · `run_code`（唯一）· `status`（`running` / `success` / `failed` / `cancelled`）· 场景快照 · `total_requests` / `success_requests` / `failed_requests` · `error_rate` · `avg_ms` / `min_ms` / `max_ms` / `p50_ms` / `p95_ms` / `p99_ms` · `qps` · `status_counts`（JSON）· `error_samples`（JSON 数组，最多 20 条）· `triggered_by`
+
+### `z_qa_chaos_experiment` / `z_qa_chaos_event`
+`z_qa_chaos_experiment`：`code`（唯一）· `target_pattern` · `method`（默认 `*`）· `fault_type`（`LATENCY` / `HTTP_ERROR` / `ABORT` / `TIMEOUT`）· `fault_params`（规整后的 JSON）· `rate_percent`（0..100）· `enabled`（默认 0，显式启用才注入）
+`z_qa_chaos_event`：`experiment_id` · `experiment_code` · `fault_type` · `target_method` · `target_url` · `step_no` / `step_name` · `detail` · `gmt_create`
 
 ## 历史踩坑（DDL 与实体曾经对不上）
 

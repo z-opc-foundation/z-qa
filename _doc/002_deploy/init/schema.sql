@@ -7,9 +7,10 @@
 -- ⚠️ 第 3 段（patch2）用了存储过程 + DELIMITER，必须走 mysql 客户端执行，
 --    不能塞进 JDBC 单语句通道。
 --
--- 12 张表：z_qa_suite / z_qa_suite_step / z_qa_case / z_qa_plan / z_qa_run /
+-- 16 张表：z_qa_suite / z_qa_suite_step / z_qa_case / z_qa_plan / z_qa_run /
 --         z_qa_run_detail / z_qa_env / z_qa_assert_template / z_qa_schedule /
---         z_qa_e2e_session / z_qa_e2e_action / z_qa_notify_log
+--         z_qa_e2e_session / z_qa_e2e_action / z_qa_notify_log /
+--         z_qa_load_test / z_qa_load_run / z_qa_chaos_experiment / z_qa_chaos_event
 -- =============================================================================
 
 -- #################### 第 1 段：基线 8 张表 ####################
@@ -936,3 +937,110 @@ DROP PROCEDURE `z_qa_add_column_if_not_exists`;
 DROP PROCEDURE `z_qa_add_index_if_not_exists`;
 DROP PROCEDURE `z_qa_drop_column_if_exists`;
 
+-- #################### 第 4 段：压测 + 混沌工程 4 张表 ####################
+-- 全部 CREATE TABLE IF NOT EXISTS，可重复执行。
+-- 数据库: oc (MySQL 8.0.36)
+
+-- 13. 压测场景
+CREATE TABLE IF NOT EXISTS `z_qa_load_test`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `code` VARCHAR(64) NOT NULL COMMENT '场景编码 (唯一)',
+    `name` VARCHAR(128) NOT NULL COMMENT '场景名称',
+    `description` VARCHAR(512) NULL COMMENT '描述',
+    `target_url` VARCHAR(1024) NOT NULL COMMENT '压测目标 URL',
+    `method` VARCHAR(16) NOT NULL DEFAULT 'GET' COMMENT 'HTTP 方法',
+    `headers_json` TEXT NULL COMMENT '请求头 JSON 对象',
+    `body` TEXT NULL COMMENT '请求体',
+    `concurrency` INT NOT NULL DEFAULT 10 COMMENT '并发数 1..500',
+    `duration_sec` INT NOT NULL DEFAULT 10 COMMENT '持续秒数 1..3600',
+    `ramp_sec` INT NOT NULL DEFAULT 0 COMMENT '爬坡秒数 0..duration_sec',
+    `timeout_ms` INT NOT NULL DEFAULT 5000 COMMENT '单请求超时毫秒',
+    `expected_status` INT NULL COMMENT '期望状态码;空则 2xx 视为成功',
+    `max_error_rate_percent` DECIMAL(6, 2) NOT NULL DEFAULT 1.00 COMMENT '允许错误率上限 %',
+    `max_p95_ms` INT NULL COMMENT 'P95 延迟上限毫秒;空则不限制',
+    `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用 0/1',
+    `owner` VARCHAR(64) NULL COMMENT '负责人',
+    `tenant_code` VARCHAR(64) NULL DEFAULT 'default' COMMENT '租户',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `gmt_modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_load_test_code` (`code`),
+    KEY `idx_load_test_enabled` (`enabled`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA 压测场景';
+
+-- 14. 压测运行记录
+CREATE TABLE IF NOT EXISTS `z_qa_load_run`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `load_test_id` BIGINT NOT NULL COMMENT '压测场景 ID',
+    `run_code` VARCHAR(64) NOT NULL COMMENT '运行编码 (唯一)',
+    `status` VARCHAR(16) NOT NULL DEFAULT 'running' COMMENT 'running/success/failed/cancelled',
+    `target_url` VARCHAR(1024) NULL COMMENT '目标 URL 快照',
+    `method` VARCHAR(16) NULL COMMENT '方法快照',
+    `concurrency` INT NULL COMMENT '并发数快照',
+    `duration_sec` INT NULL COMMENT '持续秒数快照',
+    `elapsed_ms` BIGINT NULL COMMENT '实际耗时毫秒',
+    `started_at` DATETIME NULL COMMENT '开始时间',
+    `finished_at` DATETIME NULL COMMENT '结束时间',
+    `total_requests` BIGINT NULL DEFAULT 0 COMMENT '总请求数',
+    `success_requests` BIGINT NULL DEFAULT 0 COMMENT '成功请求数',
+    `failed_requests` BIGINT NULL DEFAULT 0 COMMENT '失败请求数',
+    `error_rate` DECIMAL(8, 2) NULL DEFAULT 0 COMMENT '错误率 %',
+    `avg_ms` DECIMAL(12, 2) NULL COMMENT '平均延迟毫秒',
+    `min_ms` BIGINT NULL COMMENT '最小延迟毫秒',
+    `max_ms` BIGINT NULL COMMENT '最大延迟毫秒',
+    `p50_ms` BIGINT NULL COMMENT 'P50 延迟毫秒',
+    `p95_ms` BIGINT NULL COMMENT 'P95 延迟毫秒',
+    `p99_ms` BIGINT NULL COMMENT 'P99 延迟毫秒',
+    `qps` DECIMAL(12, 2) NULL COMMENT '吞吐 QPS',
+    `status_counts` TEXT NULL COMMENT '状态码分布 JSON',
+    `error_samples` TEXT NULL COMMENT '错误样本 JSON 数组 (最多 20 条)',
+    `triggered_by` VARCHAR(64) NULL COMMENT '触发人',
+    `tenant_code` VARCHAR(64) NULL DEFAULT 'default' COMMENT '租户',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_load_run_code` (`run_code`),
+    KEY `idx_load_run_test` (`load_test_id`, `id`),
+    KEY `idx_load_run_status` (`status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA 压测运行记录';
+
+-- 15. 混沌实验
+CREATE TABLE IF NOT EXISTS `z_qa_chaos_experiment`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `code` VARCHAR(64) NOT NULL COMMENT '实验编码 (唯一)',
+    `name` VARCHAR(128) NOT NULL COMMENT '实验名称',
+    `description` VARCHAR(512) NULL COMMENT '描述',
+    `target_pattern` VARCHAR(512) NOT NULL COMMENT '目标 URL 匹配模式 (glob 或子串, 逗号分隔多个)',
+    `method` VARCHAR(16) NOT NULL DEFAULT '*' COMMENT '目标方法, * 表示任意',
+    `fault_type` VARCHAR(16) NOT NULL COMMENT 'LATENCY/HTTP_ERROR/ABORT/TIMEOUT',
+    `fault_params` TEXT NULL COMMENT '故障参数 JSON',
+    `rate_percent` INT NOT NULL DEFAULT 100 COMMENT '注入概率 0..100',
+    `enabled` TINYINT NOT NULL DEFAULT 0 COMMENT '是否启用;默认关闭,显式启用才注入',
+    `owner` VARCHAR(64) NULL COMMENT '负责人',
+    `tenant_code` VARCHAR(64) NULL DEFAULT 'default' COMMENT '租户',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `gmt_modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_chaos_exp_code` (`code`),
+    KEY `idx_chaos_exp_enabled` (`enabled`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA 混沌工程实验';
+
+-- 16. 混沌注入事件
+CREATE TABLE IF NOT EXISTS `z_qa_chaos_event`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `experiment_id` BIGINT NULL COMMENT '实验 ID',
+    `experiment_code` VARCHAR(64) NULL COMMENT '实验编码快照',
+    `fault_type` VARCHAR(16) NULL COMMENT '故障类型',
+    `target_method` VARCHAR(16) NULL COMMENT '命中请求方法',
+    `target_url` VARCHAR(1024) NULL COMMENT '命中请求 URL',
+    `step_no` INT NULL COMMENT '命中步骤序号',
+    `step_name` VARCHAR(128) NULL COMMENT '命中步骤名称',
+    `detail` VARCHAR(255) NULL COMMENT '故障参数摘要',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '注入时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_chaos_event_exp` (`experiment_id`, `id`),
+    KEY `idx_chaos_event_time` (`gmt_create`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA 混沌注入事件';

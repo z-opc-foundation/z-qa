@@ -113,3 +113,28 @@ export const e2eApi = {
     listActions: (id) => request.get('/qa/e2e/sessions/' + id + '/actions'),
     executeAction: (data) => request.post('/qa/e2e/actions/execute', data),
 };
+
+// ============ 压测 (Load Test) ============
+export const loadApi = {
+    list: (params?) => request.get('/qa/load/list', {params}),
+    get: (id) => request.get('/qa/load/get', {params: {id}}),
+    add: (data) => request.post('/qa/load/add', data),
+    update: (data) => request.post('/qa/load/update', data),
+    remove: (id) => request.post('/qa/load/remove', null, {params: {id}}),
+    toggle: (id, enabled) => request.post('/qa/load/toggle', null, {params: {id, enabled}}),
+    run: (id, triggeredBy?) => request.post('/qa/load/run', null, {params: {id, triggeredBy}}),
+    abortRun: (id) => request.post('/qa/load/run/abort', null, {params: {id}}),
+    runs: (loadTestId, limit?) => request.get('/qa/load/runs', {params: {loadTestId, limit}}),
+    getRun: (id) => request.get('/qa/load/run/get', {params: {id}}),
+};
+
+// ============ 混沌工程 (Chaos) ============
+export const chaosApi = {
+    list: (params?) => request.get('/qa/chaos/list', {params}),
+    get: (id) => request.get('/qa/chaos/get', {params: {id}}),
+    add: (data) => request.post('/qa/chaos/add', data),
+    update: (data) => request.post('/qa/chaos/update', data),
+    remove: (id) => request.post('/qa/chaos/remove', null, {params: {id}}),
+    toggle: (id, enabled) => request.post('/qa/chaos/toggle', null, {params: {id, enabled}}),
+    events: (params?) => request.get('/qa/chaos/events', {params}),
+};

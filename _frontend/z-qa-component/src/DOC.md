@@ -22,6 +22,8 @@ z-opc 测试平台（对标 TestRail / MeterSphere）的管理台页面集。跨
 | 环境管理 | `envs` | 环境 CRUD（baseUrl / 默认 headers / 优先级） |
 | 定时调度 | `schedules` | cron 定时任务 CRUD + 启停 + 立即扫描 |
 | E2E 会话 | `e2e` | 浏览器会话与动作记录 |
+| 压测管理 | `load` | 压测场景 CRUD + 启停 + 触发运行 + 运行记录指标（QPS / P50 / P95 / P99 / 错误样本）与中止 |
+| 混沌工程 | `chaos` | 故障注入实验 CRUD + 启停（LATENCY / HTTP_ERROR / TIMEOUT / ABORT）+ 注入事件记录 |
 | 组件文档 | `docs` | 本文件渲染页 |
 
 ---
@@ -144,6 +146,32 @@ configureQa({ apiBase: '/api' });   // 默认即 '/api'
 | GET | `/sessions/{sessionId}/actions` | 动作列表 |
 | POST | `/actions/execute` | 执行单个动作 |
 
+### 压测 `/api/qa/load`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/list?keyword=` | 压测场景列表 |
+| GET | `/get?id=` | 单个场景 |
+| GET | `/runs?loadTestId=&limit=` | 运行记录（含 QPS / 延迟分位 / 错误率 / 状态码分布 / 错误样本） |
+| GET | `/run/get?id=` | 单条运行记录 |
+| POST | `/add` · `/update` · `/remove?id=` · `/toggle?id=&enabled=` | 场景 CRUD 与启停 |
+| POST | `/run?id=&triggeredBy=` | 触发异步压测，返回运行记录 |
+| POST | `/run/abort?id=` | 中止运行中的压测 |
+
+阈值口径：`total_requests > 0` 且出错率 ≤ `max_error_rate_percent` 且（配置了 `max_p95_ms` 时）P95 ≤ 上限 → `success`，否则 `failed`。
+
+### 混沌 `/api/qa/chaos`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/list?keyword=` | 混沌实验列表 |
+| GET | `/get?id=` | 单个实验 |
+| GET | `/events?experimentId=&limit=` | 注入事件记录 |
+| POST | `/add` · `/update` · `/remove?id=` · `/toggle?id=&enabled=` | 实验 CRUD 与启停 |
+
+故障类型：`LATENCY`（`{"delayMs":500}` 延迟后正常请求）、`HTTP_ERROR`（`{"status":503,"body":"..."}` 直接伪造响应）、`TIMEOUT`（`{"delayMs":0}` 触发超时）、`ABORT`（直接断连）。
+实验默认 `enabled=0`；启用后在 `ApiStepExecutor` 发请求前按 URL glob/子串 + HTTP 方法 + 注入概率命中，失败信息追加 `[CHAOS:code/type]`。
+
 ### 报告 `/api/qa/report`
 
 | 方法 | 路径 | 说明 |
@@ -177,6 +205,7 @@ configureQa({ apiBase: '/api' });   // 默认即 '/api'
 
 | 版本 | 变更 |
 |------|------|
+| 0.1.12 | 新增「压测管理」「混沌工程」页与 `loadApi` / `chaosApi` 客户端，菜单同步导出 |
 | 0.1.2 | 补 §2 列表页四件套（分页 / 搜索 / EmptyState / 操作列规范）；补 §7 文档页；工程侧出 `d.ts`、补 TypeScript 5.9 |
 | 0.1.1 | `file:` 协议改钉 registry 版本；suit 侧加 `LOCAL_SIBLINGS` 源码联调门控 |
 | 0.1.0 | 首版：Dashboard / Suite / Plan / Run / Case / Env / Schedule / E2E 八页 |

@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
-import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CloudOutlined, DatabaseOutlined, FileTextOutlined, HomeOutlined, OrderedListOutlined, PlayCircleOutlined, ReadOutlined } from '@ant-design/icons'
+import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CloudOutlined, DatabaseOutlined, ExperimentOutlined, FileTextOutlined, HomeOutlined, OrderedListOutlined, PlayCircleOutlined, ReadOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import HomePage from './HomePage'
 import { routes } from '@yuku123/z-qa-component/pages'
 
@@ -23,6 +23,8 @@ export const menuItems: MenuItem[] = [
     { key: `${P}/z-qa/envs`, label: '环境管理', icon: <CloudOutlined /> },
     { key: `${P}/z-qa/schedules`, label: '定时调度', icon: <ClockCircleOutlined /> },
     { key: `${P}/z-qa/e2e`, label: 'E2E 会话', icon: <ApiOutlined /> },
+    { key: `${P}/z-qa/load`, label: '压测管理', icon: <ThunderboltOutlined /> },
+    { key: `${P}/z-qa/chaos`, label: '混沌工程', icon: <ExperimentOutlined /> },
     // §7 顺序铁律：组件文档恒为末项
     { key: `${P}/z-qa/docs`, label: '组件文档', icon: <ReadOutlined /> },
 ]

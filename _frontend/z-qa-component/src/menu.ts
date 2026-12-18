@@ -24,5 +24,7 @@ export const QA_SUB_MENU: QaSubMenuItem[] = [
     {key: 'runs', label: '执行记录', title: '执行触发、状态与报告'},
     {key: 'schedules', label: '定时调度', title: 'cron 定时执行'},
     {key: 'e2e', label: 'E2E 测试', title: '浏览器自动化测试'},
+    {key: 'load', label: '压测管理', title: '并发压测场景与指标'},
+    {key: 'chaos', label: '混沌工程', title: '故障注入实验与事件'},
     {key: 'envs', label: '环境管理', title: '多环境变量管理'},
 ];

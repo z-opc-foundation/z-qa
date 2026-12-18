@@ -87,6 +87,35 @@
 `actions/execute` 是**同步执行一步**（调试用），走 browserless `/function`；
 `finish` 收 `videoOssKey` / `traceOssKey` / `harOssKey`。
 
+### 压测 `/api/qa/load` — `LoadTestApi`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/list?keyword=` · `/get?id=` | 场景列表 / 详情 |
+| GET | `/runs?loadTestId=&limit=` · `/run/get?id=` | 运行记录列表 / 单条运行记录 |
+| POST | `/add` · `/update` · `/remove?id=` · `/toggle?id=&enabled=` | 场景 CRUD 与启停 |
+| POST | `/run?id=&triggeredBy=` | 触发一次压测（先落 `running`，后台线程池跑 `QaLoadEngine` 后回写指标） |
+| POST | `/run/abort?id=` | 中止运行 |
+
+`QaLoadEngine` 固定并发 + 持续时间窗口真实发 HTTP，统计 QPS / 错误率 / 平均与 P50/P95/P99（最近秩法）。
+判定 `success` 需 `total_requests > 0`、出错率 ≤ `max_error_rate_percent`，且配置 `max_p95_ms` 时 P95 ≤ 上限；否则 `failed`。
+中止标志存于服务实例内存（`ConcurrentHashMap<runId, AtomicBoolean>`），不在本实例的 `running` 记录直接落 `cancelled`。
+
+### 混沌 `/api/qa/chaos` — `ChaosApi`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/list?keyword=` · `/get?id=` | 实验列表 / 详情 |
+| GET | `/events?experimentId=&limit=` | 注入事件 |
+| POST | `/add` · `/update` · `/remove?id=` · `/toggle?id=&enabled=` | 实验 CRUD 与启停 |
+
+实验字段：`targetPattern`（URL glob 或子串，逗号分隔多个）、`method`（`*` 或 HTTP 方法）、
+`faultType`（`LATENCY` / `HTTP_ERROR` / `ABORT` / `TIMEOUT`）、`faultParams`（JSON）、`ratePercent`（0..100）、`enabled`（默认 0）。
+`ApiStepExecutor` 在真实请求前读取 `enabled=1` 规则，按 URL + 方法 + 概率命中：
+`LATENCY` 延迟后正常发请求；`HTTP_ERROR` 不发真实请求、用伪造的 status/body 走后续提取/系统错误/断言；
+`TIMEOUT` 抛 `SocketTimeoutException`；`ABORT` 抛 `SocketException`；命中事件写 `z_qa_chaos_event`，
+失败信息追加 `[CHAOS:code/type]` 标识。无 `QaChaosExperimentMapper` bean 时（如单元测试）保持原行为。
+
 ### 报告 `/api/qa/report` — `ReportApi`
 
 `GET /html/{runCode}`（`text/html`，整页报告）· `GET /chain/{runCode}`（链路 JSON）。

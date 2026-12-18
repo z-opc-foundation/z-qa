@@ -21,7 +21,11 @@ com.zifang.z.qa.admin.service.impl.QaE2eServiceImpl
 com.zifang.z.qa.admin.service.impl.QaNotifyServiceImpl
 com.zifang.z.qa.admin.service.impl.QaReportServiceImpl
 com.zifang.z.qa.admin.service.impl.QaScheduleServiceImpl
+com.zifang.z.qa.admin.service.impl.QaLoadTestServiceImpl
+com.zifang.z.qa.admin.service.impl.QaChaosServiceImpl
 com.zifang.z.qa.web.api.CaseApi
+com.zifang.z.qa.web.api.ChaosApi
+com.zifang.z.qa.web.api.LoadTestApi
 com.zifang.z.qa.web.api.DashboardApi
 com.zifang.z.qa.web.api.E2eApi
 com.zifang.z.qa.web.api.EnvApi
