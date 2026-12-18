@@ -85,8 +85,11 @@
              本地容器冒烟启动崩在
              "No qualifying bean of type 'com.zifang.z.qa.admin.domain.mapper.QaSuiteMapper'"
              （本仓刻意不用 @ComponentScan，全靠 FQCN 显式注册 ⇒ 少一条就缺一个 bean）。
-             ⚠ 1.1.0 已被占位（Central 上 z-qa-web:1.1.0 在列）⇒ 同号不可重发。 -->
-        <revision>1.1.1</revision>
+             ⚠ 1.1.0 已被占位（Central 上 z-qa-web:1.1.0 在列）⇒ 同号不可重发。
+             ⚠ 1.1.2：新增压测管理（LoadTestApi/QaLoadEngine）与混沌工程（ChaosApi/QaChaosSupport）
+               + mybatis-spring 改随父链 3.0.4（修 Spring 6.2 启动 BeanDefinitionStoreException）
+               + Druid Boot3 自动装配排除类名修正。 -->
+        <revision>1.1.2</revision>
 
         <!-- 与父链同值、已删的键（连同引用它们的 <version> 一起删）：
              maven.compiler.source 8 / maven.compiler.target 8 / project.build.sourceEncoding UTF-8
@@ -138,15 +141,10 @@
                  log4j-api/core/jul/slf4j-impl/to-slf4j 钉在 2.25.4（与本仓同值），
                  并 import 了同一个 spring-boot-dependencies:2.7.18。 -->
 
-            <!-- 父链会把这两格**往回**压，按坐标写直接条目压住（口径同 z-kb、z-schedule）：
-                 mybatis-spring 本仓基线 2.1.2（mybatis-plus-boot-starter 3.5.7 自带）vs 地板 2.0.6；
+            <!-- mybatis-spring 跟随父链 3.0.4（Boot 3 线：3.0.3 及以下在 Spring 6.2 会报
+                 Invalid value type for attribute 'factoryBeanObjectType'；旧版 2.1.2 是 Boot 2 不兼容字节码）。
                  mysql-connector-j 2026-11-18 第二轮起与地板**同值**（8.4.0）——
                  原先本仓基线是 8.0.33（漏洞版末位），按漏洞治理口径已改为跟随 parent。 -->
-            <dependency>
-                <groupId>org.mybatis</groupId>
-                <artifactId>mybatis-spring</artifactId>
-                <version>2.1.2</version>
-            </dependency>
             <dependency>
                 <groupId>com.mysql</groupId>
                 <artifactId>mysql-connector-j</artifactId>

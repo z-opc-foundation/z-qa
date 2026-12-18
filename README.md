@@ -18,12 +18,12 @@
 |------|-----|
 | **仓库** | `z-qa`（根 POM `packaging=pom`，聚合 3 个模块：core / web / admin） |
 | **Maven 坐标** | `io.github.yuku123:z-qa` / `:z-qa-core` / `:z-qa-web`（`:z-qa-admin` 只在仓内，不入 Central） |
-| **当前版本** | `1.1.1`（根 POM `<revision>`，CI-friendly versions + `flatten-maven-plugin:1.7.3` 的 `oss` 模式；子 POM 一律 `${revision}`） |
+| **当前版本** | `1.1.2`（根 POM `<revision>`，CI-friendly versions + `flatten-maven-plugin:1.7.3` 的 `oss` 模式；子 POM 一律 `${revision}`） |
 | **父项目** | `io.github.yuku123:z-boot-parent:1.2.4`（`<relativePath/>` 留空，parent 在 repo1 不在磁盘；第三方地板与兄弟仓权威表均已并入 parent 自身） |
-| **Maven Central** | 已实测发布：`z-qa` / `z-qa-core` / `z-qa-web` 的 `1.0.0` / `1.0.1` / `1.1.1` 三组 POM 从 repo1 取回均为 `200`。⚠ `1.0.1` 的 `z-qa-web` 是 Controller 迁移前的字节（零 Controller）；`1.1.1` 起含 Controller（`z-qa-web` 有 23 条 FQCN 登记在 `AutoConfiguration.imports`） |
+| **Maven Central** | 已实测发布：`z-qa` / `z-qa-core` / `z-qa-web` 的 `1.0.0` / `1.0.1` / `1.1.1` / `1.1.2` 四组 POM 从 repo1 取回均为 `200`。⚠ `1.0.1` 的 `z-qa-web` 是 Controller 迁移前的字节（零 Controller）；`1.1.1` 起含 Controller（`z-qa-web` 有 23 条 FQCN 登记在 `AutoConfiguration.imports`）；`1.1.2` 起含压测与混沌 API |
 | **默认端口** | `8083` —— `z-qa-admin/src/main/resources/application.yml`（可执行管理端）；被当库件引时端口由宿主应用决定 |
 | **运行口径** | Java 17（`maven.compiler.source/target=17`，由父链 `z-boot-parent:1.2.4` 下发）· Spring Boot 3.3.13（版本由父链下发，本仓 POM 已删掉这些键）。⚠ 2026-10-30 前的旧口径（Java 8 / Boot 2.7.18）已随 SB3 火车作废 |
-| **最近更新** | 2026-10-19 |
+| **最近更新** | 2026-12-18 |
 
 ---
 
@@ -138,7 +138,7 @@ mvn clean package                   # 完整构建：含前端，产出 z-qa-adm
 <dependency>
     <groupId>io.github.yuku123</groupId>
     <artifactId>z-qa-web</artifactId>   <!-- 传递带上 z-qa-core -->
-    <version>1.1.1</version>
+    <version>1.1.2</version>
 </dependency>
 ```
 
@@ -156,7 +156,7 @@ mvn clean package                   # 完整构建：含前端，产出 z-qa-adm
 
 ```bash
 mvn clean package
-java -jar z-qa-admin/target/z-qa-admin-1.1.1.jar
+java -jar z-qa-admin/target/z-qa-admin-1.1.2.jar
 # 监听 8083；前端在 /z-qa/**，接口在 /api/qa/**
 ```
 
@@ -356,8 +356,10 @@ BUILD SUCCESS，判「发出去了」只认 repo1 的状态码）；已发布版
 `flatten-maven-plugin`（`oss` 模式）在 process-resources 阶段把 `${revision}` 展开成字面量并剥掉 `<parent>`，
 所以入库件/发布件是 self-contained 的子 POM。
 
-当前实测状态：`io.github.yuku123` 下 `z-qa`（pom）、`z-qa-core`、`z-qa-web` 的 **1.0.0 / 1.0.1 / 1.1.1** 均可从 repo1 取到
+当前实测状态：`io.github.yuku123` 下 `z-qa`（pom）、`z-qa-core`、`z-qa-web` 的 **1.0.0 / 1.0.1 / 1.1.1 / 1.1.2** 均可从 repo1 取到
 （1.0.1 来自 `ed5a00f`「抬版本 1.0.0 -> 1.0.1（1.0.19 批量发布）」；它仍是 Controller 迁移前的字节）。
+**1.1.2 已发布**（2026-12-18）：新增压测管理（`LoadTestApi`/`QaLoadEngine`）与混沌工程（`ChaosApi`/`QaChaosSupport`），并修复 mybatis-spring 版本与 Druid Boot3 自动装配排除。
+
 **1.1.1 已发布**（2026-10-30，commit `09fef303`）：Controller 迁到 `z-qa-web` 的重构（`5cd5dcf`）+
 Boot 3 的 `AutoConfiguration.imports` 补登 19 条 FQCN 都在这一版里 ⇒ 消费方改用 `1.1.1` 即可拿到 `/api/qa/**`。
 ⚠ `1.1.0` 被 Central 占位跳号（发布流程检测到已占用），中央没有这份版本，消费方不要写它。
