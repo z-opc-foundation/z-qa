@@ -59,12 +59,7 @@ z:
         username: ${ZQA_DB_USER:root}
         password: ${ZQA_DB_PASSWORD:}
 
-# Knife4j (z-boot-web-starter 自带 knife4j-openapi3)
-knife4j:
-  enable: true
-  setting:
-    language: zh_cn
-
+# API 文档由 z-meta 自研 OpenAPI 提供（z-boot-web-starter 自带）
 # Logging (log4j2, z-boot-web-starter 默认)
 logging:
   level:
