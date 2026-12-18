@@ -1,0 +1,82 @@
+CREATE TABLE IF NOT EXISTS z_qa_load_test (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(128) NOT NULL,
+    description VARCHAR(512),
+    target_url VARCHAR(1024) NOT NULL,
+    method VARCHAR(16) NOT NULL DEFAULT 'GET',
+    headers_json TEXT,
+    body TEXT,
+    concurrency INT NOT NULL DEFAULT 10,
+    duration_sec INT NOT NULL DEFAULT 10,
+    ramp_sec INT NOT NULL DEFAULT 0,
+    timeout_ms INT NOT NULL DEFAULT 5000,
+    expected_status INT,
+    max_error_rate_percent DECIMAL(6, 2) NOT NULL DEFAULT 1.00,
+    max_p95_ms INT,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    owner VARCHAR(64),
+    tenant_code VARCHAR(64) DEFAULT 'default',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS z_qa_load_run (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    load_test_id BIGINT NOT NULL,
+    run_code VARCHAR(64) NOT NULL UNIQUE,
+    status VARCHAR(16) NOT NULL DEFAULT 'running',
+    target_url VARCHAR(1024),
+    method VARCHAR(16),
+    concurrency INT,
+    duration_sec INT,
+    elapsed_ms BIGINT,
+    started_at DATETIME,
+    finished_at DATETIME,
+    total_requests BIGINT DEFAULT 0,
+    success_requests BIGINT DEFAULT 0,
+    failed_requests BIGINT DEFAULT 0,
+    error_rate DECIMAL(8, 2) DEFAULT 0,
+    avg_ms DECIMAL(12, 2),
+    min_ms BIGINT,
+    max_ms BIGINT,
+    p50_ms BIGINT,
+    p95_ms BIGINT,
+    p99_ms BIGINT,
+    qps DECIMAL(12, 2),
+    status_counts TEXT,
+    error_samples TEXT,
+    triggered_by VARCHAR(64),
+    tenant_code VARCHAR(64) DEFAULT 'default',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS z_qa_chaos_experiment (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(128) NOT NULL,
+    description VARCHAR(512),
+    target_pattern VARCHAR(512) NOT NULL,
+    method VARCHAR(16) NOT NULL DEFAULT '*',
+    fault_type VARCHAR(16) NOT NULL,
+    fault_params TEXT,
+    rate_percent INT NOT NULL DEFAULT 100,
+    enabled TINYINT NOT NULL DEFAULT 0,
+    owner VARCHAR(64),
+    tenant_code VARCHAR(64) DEFAULT 'default',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS z_qa_chaos_event (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    experiment_id BIGINT,
+    experiment_code VARCHAR(64),
+    fault_type VARCHAR(16),
+    target_method VARCHAR(16),
+    target_url VARCHAR(1024),
+    step_no INT,
+    step_name VARCHAR(128),
+    detail VARCHAR(255),
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
