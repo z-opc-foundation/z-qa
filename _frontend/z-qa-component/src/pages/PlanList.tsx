@@ -128,7 +128,7 @@ const PlanList: React.FC = () => {
                             onChange={(e) => setKeyword(e.target.value)}
                         />
                         <Button icon={<ReloadOutlined/>} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined/>} onClick={handleAdd}>新增计划</Button>
+                        <Button type="primary" icon={<PlusOutlined/>} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >

@@ -82,7 +82,7 @@ const CaseList: React.FC = () => {
                         options={['P0', 'P1', 'P2', 'P3'].map((v) => ({value: v, label: v}))}
                     />
                     <Button icon={<ReloadOutlined/>} onClick={reload}>刷新</Button>
-                    <Button type="primary" icon={<PlusOutlined/>} onClick={() => setOpen(true)}>新增用例</Button>
+                    <Button type="primary" icon={<PlusOutlined/>} onClick={() => setOpen(true)}>新增</Button>
                 </Space>
             }
         >

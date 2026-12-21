@@ -176,7 +176,7 @@ const SuiteStepsEditor: React.FC<{ id?: string }> = ({id}) => {
                         <Space wrap>
                             {dirty && <Tag color="orange">未保存</Tag>}
                             <Button disabled={saving} onClick={() => navigate(`${qaRoot}/suites`)}>返回</Button>
-                            <Button icon={<PlusOutlined/>} disabled={inlineDisabled} onClick={handleAdd}>新增步骤</Button>
+                            <Button icon={<PlusOutlined/>} disabled={inlineDisabled} onClick={handleAdd}>新增</Button>
                             <Button type="primary" icon={<SaveOutlined/>} disabled={inlineDisabled || !dirty}
                                     loading={saving && !modalOpen} onClick={() => handleSaveAll()}>保存全部</Button>
                         </Space>
