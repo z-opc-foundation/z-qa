@@ -3,7 +3,7 @@
 ## 执行入口
 
 DDL 已收口为**单一文件**：[`_doc/002_deploy/init/schema.sql`](../../_doc/002_deploy/init/schema.sql)。
-按第 1 / 2 / 3 / 4 段顺序执行即可，每段保留了原阶段注释，排查"某列是谁加的"时按小节标题定位。
+按第 1 / 2 / 3 / 4 / 5 段顺序执行即可，每段保留了原阶段注释，排查"某列是谁加的"时按小节标题定位。
 
 ```bash
 mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
@@ -14,7 +14,7 @@ mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
 目标库名 `oc`（第 3 段头注：MySQL 8.0.36，`sql_mode` 无 `ANSI_QUOTES`）。
 除 `DROP COLUMN` 外全部 `IF NOT EXISTS` / `MODIFY`，可重复执行。
 
-## 16 张表
+## 20 张表
 
 | 表 | 用途 |
 |----|------|
@@ -34,6 +34,10 @@ mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
 | `z_qa_load_run` | 压测运行记录：状态 / 请求数 / 错误率 / QPS / 延迟分位 / 错误样本 |
 | `z_qa_chaos_experiment` | 混沌实验：目标模式 / 方法 / 故障类型与参数 / 注入概率 / 开关 |
 | `z_qa_chaos_event` | 混沌注入事件：命中的实验、请求、步骤与故障摘要 |
+| `z_qa_eval_dataset` | LLM 评测集：目标地址 / 模型 / prompt 模板 / 判定类型与配置 / 阈值与回归容差 |
+| `z_qa_eval_case` | 评测用例：输入文本 / 期望输出 / 用例级判定配置 |
+| `z_qa_eval_run` | 评测运行记录：状态 / 基线对比 / 通过率 / 回归标记与回归用例 |
+| `z_qa_eval_result` | 逐用例结果：实际输出 / 判定详情 / 延迟 / token / 错误信息 |
 
 配置/台账表带 `tenant_code`（多租户隔离）与 `gmt_create` / `gmt_modified`；运行/事件日志表按需带 `tenant_code`，只带 `gmt_create`。
 
@@ -79,6 +83,12 @@ mysql -h <host> -u <user> -p <database> < _doc/002_deploy/init/schema.sql
 ### `z_qa_chaos_experiment` / `z_qa_chaos_event`
 `z_qa_chaos_experiment`：`code`（唯一）· `target_pattern` · `method`（默认 `*`）· `fault_type`（`LATENCY` / `HTTP_ERROR` / `ABORT` / `TIMEOUT`）· `fault_params`（规整后的 JSON）· `rate_percent`（0..100）· `enabled`（默认 0，显式启用才注入）
 `z_qa_chaos_event`：`experiment_id` · `experiment_code` · `fault_type` · `target_method` · `target_url` · `step_no` / `step_name` · `detail` · `gmt_create`
+
+### `z_qa_eval_*`
+`z_qa_eval_dataset`：`code`（唯一）· `target_url`（OpenAI 兼容 `/v1/chat/completions`）· `model` · `headers_json` · `prompt_template`（占位符 `{{input}}` / `${input}`）· `judge_type`（`EXACT` / `CONTAINS` / `NOT_CONTAINS` / `REGEX`）· `judge_config` · `pass_threshold`（默认 80，%）· `max_regression_drop`（默认 0，百分点）· `timeout_ms` · `enabled`
+`z_qa_eval_case`：`dataset_id` · `name` · `input_text` · `expected_output` · `judge_config`（覆盖评测集配置）· `enabled`
+`z_qa_eval_run`：`dataset_id` · `run_code`（唯一）· `status`（`running` / `success` / `failed` / `cancelled`）· `model` / `prompt_snapshot` · `baseline_run_id` / `baseline_pass_rate` · `total_cases` / `passed_cases` / `failed_cases` / `error_cases` · `pass_rate` / `pass_threshold` / `pass_rate_delta` · `regression` · `regressed_cases`（JSON）· `avg_latency_ms` / `total_tokens` / `elapsed_ms` · `triggered_by`
+`z_qa_eval_result`：`run_id` · `case_id` · `case_name` · `input_text` / `expected_output` / `actual_output` · `passed` / `score` / `judge_detail` · `latency_ms` / `tokens` · `error_message`
 
 ## 历史踩坑（DDL 与实体曾经对不上）
 

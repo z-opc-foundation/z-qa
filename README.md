@@ -3,7 +3,7 @@
 > 步骤式 API 链路测试平台 —— 用例 / 套件 / 计划 / 环境 / 定时 / 执行 / 报告 / 质量看板 / 压测 / 混沌工程（对标 TestRail · MeterSphere）
 
 一人公司基座的**内建质量保障层**：把「一条业务链路该按什么顺序跑、每步期望什么、失败到底是谁的锅」
-固化成数据（`z_qa_*` 16 张表）与一个可复用的执行引擎，让宿主应用 import 一个依赖就拿到全套 `/api/qa/**`
+固化成数据（`z_qa_*` 20 张表）与一个可复用的执行引擎，让宿主应用 import 一个依赖就拿到全套 `/api/qa/**`
 端点。它解决的核心问题是**失败定性**：改造前一个 HTTP 500 和一句业务断言不符都叫 `fail`，缺陷单直接开错方向；
 现在十态状态机 + 缺陷三分类（系统 / 脚本 / 环境数据）在断言之前先问一次，报告与看板才有可行动的信号。
 
@@ -23,7 +23,7 @@
 | **Maven Central** | 已实测发布：`z-qa` / `z-qa-core` / `z-qa-web` 的 `1.0.0` / `1.0.1` / `1.1.1` / `1.1.2` 四组 POM 从 repo1 取回均为 `200`。⚠ `1.0.1` 的 `z-qa-web` 是 Controller 迁移前的字节（零 Controller）；`1.1.1` 起含 Controller（`z-qa-web` 有 23 条 FQCN 登记在 `AutoConfiguration.imports`）；`1.1.2` 起含压测与混沌 API |
 | **默认端口** | `8083` —— `z-qa-admin/src/main/resources/application.yml`（可执行管理端）；被当库件引时端口由宿主应用决定 |
 | **运行口径** | Java 17（`maven.compiler.source/target=17`，由父链 `z-boot-parent:1.2.4` 下发）· Spring Boot 3.3.13（版本由父链下发，本仓 POM 已删掉这些键）。⚠ 2026-10-30 前的旧口径（Java 8 / Boot 2.7.18）已随 SB3 火车作废 |
-| **最近更新** | 2026-12-18 |
+| **最近更新** | 2026-12-24 |
 
 ---
 
@@ -41,6 +41,7 @@
 | 定时触发 | `web/api/ScheduleApi` + `service/impl/QaScheduleServiceImpl` | 自实现 5/6 位（unix / quartz 风格）cron `computeNextFire`，避免引 cron-utils；`@Scheduled(cron = "0 * * * * ?")` 每分钟扫描，另有 `toggle` / `scan` 手动接口 |
 | 压测 | `web/api/LoadTestApi` + `service/impl/QaLoadTestServiceImpl` + `engine/QaLoadEngine` | 压测场景 CRUD/启停；固定并发 + 持续时间窗口真实发 HTTP，统计 QPS/错误率/平均与 P50/P95/P99；按 `max_error_rate_percent` 与 `max_p95_ms` 阈值判 `success/failed`；异步运行、可中止、运行记录与错误样本落 `z_qa_load_run` |
 | 混沌工程 | `web/api/ChaosApi` + `service/impl/QaChaosServiceImpl` + `engine/QaChaosSupport` | 故障注入实验 CRUD/启停（LATENCY 延迟 / HTTP_ERROR 伪造错误响应 / TIMEOUT 超时 / ABORT 断连）；启用后 `ApiStepExecutor` 在真实请求前按 URL glob + HTTP 方法 + 注入概率命中注入，事件落 `z_qa_chaos_event` |
+| AI 评测回归 | `web/api/EvalApi` + `service/impl/QaEvalServiceImpl` + `engine/QaEvalEngine` | 评测集/用例 CRUD；触发一次回归后逐用例调用 OpenAI 兼容 `/v1/chat/completions`（prompt 模板占位符 `{{input}}`/`${input}`），按 EXACT / CONTAINS / NOT_CONTAINS / REGEX 确定性判定；与上一条基线运行比通过率，低于 `pass_threshold` 或跌幅超 `max_regression_drop` 即判 `failed` 并列出 `regressed_cases`；异步运行、可中止，结果落 `z_qa_eval_run` / `z_qa_eval_result` |
 | 报告 | `web/api/ReportApi` + `service/impl/QaReportServiceImpl` | `html/{runCode}` 输出整页 HTML 报告，`chain/{runCode}` 输出链路 JSON |
 | 质量看板 | `web/api/DashboardApi` | `stats` / `summary` / `trend` / `suite-health` / `top-failures`，聚合走 `QaRunMapper.countByStatus·sumPassed·sumTotal` 与 `QaRunDetailMapper.topFailures` |
 | E2E 录制会话 | `web/api/E2eApi` + `service/impl/QaE2eServiceImpl` | 会话开关、动作逐条入库、同步执行单步（browserless `/function`），截图落 z-oss |
@@ -59,17 +60,17 @@ z-qa/
 ├── Dockerfile                   # 基于 eclipse-temurin:8-jdk，拷 z-qa-admin 的 fat jar，容器内 8080
 ├── _doc/
 │   ├── 001_arch/                # 00-overview · 01-module-structure · 02-api · 03-db-schema
-│   ├── 002_deploy/init/schema.sql   # 16 张表的完整 DDL（单一入口，可重复执行）
+│   ├── 002_deploy/init/schema.sql   # 20 张表的完整 DDL（单一入口，可重复执行）
 │   ├── 003_script/deploy_maven_center.sh  # Central 发布脚本（gpg-init / publish / verify / readme / help）
 │   └── 005_testing/self_test.sql      # zopc-self-test 冒烟套件种子数据
 ├── z-qa-core/                   # 领域层 + 执行引擎 + entity/mapper/service（进 Maven Central）
 │   └── src/main/
 │       ├── java/com/zifang/z/qa/admin/
 │       │   ├── config/          # QaAsyncConfig（@EnableAsync）
-│       │   ├── domain/entity/   # 16 个 Qa*DO（MyBatis-Plus）
-│       │   ├── domain/mapper/   # 16 个 Qa*Mapper
-│       │   ├── engine/          # Dispatcher / RunRunner / ApiStepExecutor / FailureClassifier / StepStatus / LoadEngine / ChaosSupport
-│       │   └── service/         # E2e · Notify · Report · Schedule · LoadTest · Chaos（+ impl/）
+│       │   ├── domain/entity/   # 20 个 Qa*DO（MyBatis-Plus）
+│       │   ├── domain/mapper/   # 20 个 Qa*Mapper
+│       │   ├── engine/          # Dispatcher / RunRunner / ApiStepExecutor / FailureClassifier / StepStatus / LoadEngine / ChaosSupport / EvalEngine
+│       │   └── service/         # E2e · Notify · Report · Schedule · LoadTest · Chaos · Eval（+ impl/）
 │       └── resources/mapper/    # QaRun / QaRunDetail / QaSuiteStep / QaE2eAction 四个 XML
 ├── z-qa-web/                    # API 层：request/response DTO + api/*Api + 数据源装配 + spring.factories（进 Maven Central）
 │   └── src/main/
@@ -143,7 +144,7 @@ mvn clean package                   # 完整构建：含前端，产出 z-qa-adm
 ```
 
 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 用 **FQCN** 逐个注册全部业务 bean
-（`QaModuleDataSource` / `QaAsyncConfig` / 3 个 engine / 6 个 ServiceImpl / 11 个 `*Api`），
+（`QaModuleDataSource` / `QaAsyncConfig` / 3 个 engine / 7 个 ServiceImpl / 12 个 `*Api`），
 **刻意不用 `@ComponentScan`** —— 宿主若也扫到本包会双注册，同类型 bean 出现两份，
 直接 `NoUniqueBeanDefinitionException`。宿主因此**不需要**（也不应该）扫本包。
 
@@ -179,7 +180,8 @@ DDL 已收口为 `_doc/002_deploy/init/schema.sql` **单一入口**，按第 1/2
 |----|------|
 | 第 1 段 | 8 张基线表：`z_qa_suite` / `z_qa_suite_step` / `z_qa_case` / `z_qa_plan` / `z_qa_run` / `z_qa_run_detail` / `z_qa_env` / `z_qa_assert_template`，全 `CREATE TABLE IF NOT EXISTS` 可重复执行 |
 | 第 2 段 | Phase 3 补全的 4 张表：`z_qa_schedule` / `z_qa_e2e_session` / `z_qa_e2e_action` / `z_qa_notify_log`（前 3 段累计 12 张） |
-| 第 4 段 | 压测 + 混沌工程 4 张表：`z_qa_load_test` / `z_qa_load_run` / `z_qa_chaos_experiment` / `z_qa_chaos_event`，全 `CREATE TABLE IF NOT EXISTS`（合计 16 张） |
+| 第 4 段 | 压测 + 混沌工程 4 张表：`z_qa_load_test` / `z_qa_load_run` / `z_qa_chaos_experiment` / `z_qa_chaos_event` |
+| 第 5 段 | LLM 评测回归 4 张表：`z_qa_eval_dataset` / `z_qa_eval_case` / `z_qa_eval_run` / `z_qa_eval_result`，全 `CREATE TABLE IF NOT EXISTS`（合计 20 张） |
 | 第 3 段 | 二阶段口径：补 `z_qa_run.env_code`、`abort_requested`、`z_qa_suite.fail_fast`、`z_qa_run_detail.{suite_id,defect_type,target_mode}`、`e2e_screenshot`，`result` 放宽到 `VARCHAR(32)` 装十态，加 3 条索引，把历史 `pass/fail/error` 迁移到新词表并回填 `defect_type`，最后 **DROP** `z_qa_run.step_total/step_pass/step_fail/step_skip`（计数改由 `z_qa_run_detail` 聚合）。⚠️ 用存储过程 + `DELIMITER`，必须走 `mysql` 客户端而非 JDBC 单语句执行 |
 
 目标库名 `oc`（第 3 段头注写明 MySQL 8.0.36、`sql_mode` 无 `ANSI_QUOTES`）。
@@ -211,7 +213,7 @@ z-qa 用独立数据源（Bean 名 `dataSourceQa` / `sqlSessionFactoryQa`），�
 
 ## 🔌 API 一览
 
-11 个 API 类、前缀全部实测自 `@RequestMapping`。**约定与直觉不同处请留意右侧说明**：
+12 个 API 类、前缀全部实测自 `@RequestMapping`。**约定与直觉不同处请留意右侧说明**：
 
 | 路径 | 方法 | 归属 |
 |------|------|------|
@@ -240,8 +242,10 @@ z-qa 用独立数据源（Bean 名 `dataSourceQa` / `sqlSessionFactoryQa`），�
 | `/api/qa/load/add`、`/update`、`/remove`（`?id=`）、`/toggle`（`?id=`+`?enabled=`）、`/run`（`?id=`+`triggeredBy`）、`/run/abort`（`?id=`） | POST | 压测 |
 | `/api/qa/chaos/list`（可选 `keyword`）、`/get`（`?id=`）、`/events`（`?experimentId=`+`limit`） | GET | 混沌 |
 | `/api/qa/chaos/add`、`/update`、`/remove`（`?id=`）、`/toggle`（`?id=`+`?enabled=`） | POST | 混沌 |
+| `/api/qa/eval/datasets`（可选 `keyword`）、`/dataset/get`（`?id=`）、`/cases`（`?datasetId=`+`keyword`）、`/case/get`（`?id=`）、`/runs`（`?datasetId=`+`limit`）、`/run/get`（`?id=`）、`/results`（`?runId=`+`limit`） | GET | 评测 |
+| `/api/qa/eval/dataset/add`、`/dataset/update`、`/dataset/remove`（`?id=`）、`/dataset/toggle`（`?id=`+`?enabled=`）、`/case/add`、`/case/update`、`/case/remove`（`?id=`）、`/run`（`?datasetId=`+`triggeredBy`）、`/run/abort`（`?id=`） | POST | 评测 |
 
-响应信封是 `{ code, msg, content, success }` —— 载荷键是 **`content`**（不是 `data`），由 `web/response/QaResult` 统一产出，11 个 API 一致。入参一律 `request/*Req`、出参一律 `response/*Resp`，**DO 不出 Web 层**。
+响应信封是 `{ code, msg, content, success }` —— 载荷键是 **`content`**（不是 `data`），由 `web/response/QaResult` 统一产出，12 个 API 一致。入参一律 `request/*Req`、出参一律 `response/*Resp`，**DO 不出 Web 层**。
 详情走 `?id=` 查询参数而非路径变量（`/suite/get`、`/plan/get`、`/schedules/get`、`/run/get`），`/run/trigger`
 与 `/run/runPlan` 也取查询参数而非请求体。E2E 的动作类型词表（`z_qa_e2e_action` 注释实测）为
 `navigate/click/fill/select/hover/wait/assert_text/assert_visible/screenshot`。
@@ -294,7 +298,7 @@ POST /api/qa/run/trigger?suiteId=   或   POST /api/qa/run/runPlan?planId=   或
 mvn test
 ```
 
-`z-qa-core` 下 7 个测试类共 **51 个用例**，`mvn -pl z-qa-core test` 实测全绿：
+`z-qa-core` 下 9 个测试类共 **73 个用例**，`mvn -pl z-qa-core test` 实测全绿：
 
 | 测试类 | 用例 | 手法 |
 |--------|------|------|
@@ -305,6 +309,7 @@ mvn test
 | [`QaLoadEngineTest`](z-qa-core/src/test/java/com/zifang/z/qa/admin/engine/QaLoadEngineTest.java) | 4 | 对 JDK 内置 `HttpServer` 打真实请求：2xx 成功统计与分位数、5xx 计失败并采样、`expectedStatus` 覆盖、起始即中止零请求 |
 | [`QaChaosSupportTest`](z-qa-core/src/test/java/com/zifang/z/qa/admin/engine/QaChaosSupportTest.java) | 5 | 纯函数：故障类型/参数规整与校验、默认参数、URL glob/子串与方法匹配 |
 | [`ApiStepExecutorChaosTest`](z-qa-core/src/test/java/com/zifang/z/qa/admin/engine/ApiStepExecutorChaosTest.java) | 6 | 动态代理 Mapper 注入混沌规则：`HTTP_ERROR` 伪造响应、`LATENCY` 延迟后走真实请求、`TIMEOUT` 定性、`ABORT` 定性、未命中不注入、无 Mapper 时保持原行为 |
+| [`QaEvalEngineTest`](z-qa-core/src/test/java/com/zifang/z/qa/admin/engine/QaEvalEngineTest.java) | 10 | 对 JDK 内置 `HttpServer` 打真实请求验 OpenAI 兼容调用与错误分支；纯函数验 prompt 渲染与 EXACT/CONTAINS/NOT_CONTAINS/REGEX 判定 |
 
 测试不建 Spring 上下文、不连 MySQL，因此无外部依赖；但仍需能解析到 `z-boot-parent`
 （离线且本地仓无 parent 时会先挂在依赖解析上）。
@@ -325,6 +330,9 @@ mvn test
 - **定时扫描要靠宿主开启 `@EnableScheduling`**（本仓只带 `@EnableAsync`）。
 - **压测是进程内轻量引擎**：`QaLoadEngine` 用 JDK `HttpURLConnection` + 固定线程池，适合接口级并发/延迟冒烟；`running` 记录在中止时置内存标志，实例重启后残留的 `running` 记录需人工清理或重新触发（无分布式压测节点）。
 - **混沌注入只覆盖 API 步骤且默认关闭**：`ApiStepExecutor` 命中启用实验时注入 `LATENCY`/`HTTP_ERROR`/`TIMEOUT`/`ABORT`，事件落 `z_qa_chaos_event`，失败信息追加 `[CHAOS:code/type]` 标识；E2E 步骤不参与注入。
+- **AI 评测只做确定性判定**：`QaEvalEngine` 支持 EXACT / CONTAINS / NOT_CONTAINS / REGEX，不依赖 LLM-as-judge；
+  `targetUrl` 需指向 OpenAI 兼容 `/v1/chat/completions`（如 z-llm-gateway），鉴权头走评测集 `headersJson` 配置、
+  不落仓库明文凭据；运行是进程内异步（同压测），实例重启后残留的 `running` 记录需人工清理或重新触发。
 - **日志绑定链唯一性钉在构建上**：`z-msg-core` 传递来的 `log4j-slf4j2-impl` 与 Boot 3 自带的
   `spring-boot-starter-log4j2` 会带来**两份** Log4j2 绑定；Boot 3 的栈是 slf4j **2.0.17**，
   两个 jar 共用 `org.apache.logging.slf4j` 包名，同时上 classpath 会在启动时 `NoSuchMethodError`；
@@ -407,8 +415,8 @@ _Maintained by the z-opc-foundation organization._
   - [`00-overview.md`](_doc/001_arch/00-overview.md) — 总览、执行模型四条语义、已知风险登记表
   - [`01-module-structure.md`](_doc/001_arch/01-module-structure.md) — 坐标、目录树、分层规则、测试矩阵
   - [`02-api.md`](_doc/001_arch/02-api.md) — 响应信封、DTO 边界、端点清单、十态状态机、断言与变量
-  - [`03-db-schema.md`](_doc/001_arch/03-db-schema.md) — 16 张表、关键列、历史踩坑、被 DROP 的列
-- [`_doc/002_deploy/init/schema.sql`](_doc/002_deploy/init/schema.sql) — 建表 DDL 单一入口（16 张表）
+  - [`03-db-schema.md`](_doc/001_arch/03-db-schema.md) — 20 张表、关键列、历史踩坑、被 DROP 的列
+- [`_doc/002_deploy/init/schema.sql`](_doc/002_deploy/init/schema.sql) — 建表 DDL 单一入口（20 张表）
 - [`_doc/003_script/`](_doc/003_script/) — 运维脚本:
   - [`deploy_maven_center.sh`](_doc/003_script/deploy_maven_center.sh) — Maven Central 发布（gpg-init / publish / verify / readme / help）
 - [`_doc/005_testing/self_test.sql`](_doc/005_testing/self_test.sql) — `zopc-self-test` 冒烟套件种子（凭据为占位串）

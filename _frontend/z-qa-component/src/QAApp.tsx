@@ -12,6 +12,7 @@ import ScheduleList from './pages/ScheduleList';
 import E2ESessions from './pages/E2ESessions';
 import LoadTest from './pages/LoadTest';
 import ChaosExperiments from './pages/ChaosExperiments';
+import EvalDatasets from './pages/EvalDatasets';
 import ComponentDoc from './pages/ComponentDoc';
 import {dashboardApi} from './services/api';
 import QaNotImplemented from './QaNotImplemented';
@@ -112,6 +113,9 @@ const QAApp: React.FC<{ mountPath?: string }> = ({mountPath}) => {
                 break;
             case 'chaos':
                 content = <ChaosExperiments/>;
+                break;
+            case 'eval':
+                content = <EvalDatasets/>;
                 break;
             default:
                 content = <Navigate to={`${base}/dashboard`} replace/>;

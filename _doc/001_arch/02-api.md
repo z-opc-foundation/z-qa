@@ -171,3 +171,25 @@ res?.content                        // 取载荷
 
 前端路由全部在 `/z-qa/**` 下（`_frontend/z-qa-suit/src/pages-manifest.tsx`），
 后端不加 context-path，由 Ingress / frps 按 Host 分流。
+
+### AI 评测回归 `/api/qa/eval` — `EvalApi`
+
+评测集 CRUD：`GET /datasets`（可选 `keyword`）· `GET /dataset/get?id=` · `POST /dataset/add`、`/dataset/update`（请求体 `QaEvalDatasetReq`）、`/dataset/remove?id=`、`/dataset/toggle?id=&enabled=`。
+
+用例 CRUD：`GET /cases?datasetId=&keyword=` · `GET /case/get?id=` · `POST /case/add`、`/case/update`（请求体 `QaEvalCaseReq`）、`/case/remove?id=`。
+
+运行：`POST /run?datasetId=&triggeredBy=`（先落 `running` 记录并绑定基线，再异步逐用例判定）· `POST /run/abort?id=` ·
+`GET /runs?datasetId=&limit=` · `GET /run/get?id=` · `GET /results?runId=&limit=`。
+
+判定语义（`QaEvalEngine`，全部确定性）：
+
+| judgeType | 通过条件 |
+|-----------|----------|
+| `EXACT` | `actual.trim()` 与 `expected.trim()` 完全相等 |
+| `CONTAINS`（缺省） | `judgeConfig.keywords` 数组或 `expected` 按 `| , ，` 拆出的关键词全部出现在 `actual` 中 |
+| `NOT_CONTAINS` | `judgeConfig.forbidden`（或 `keywords`、缺省取 `expected`）中的词均未出现在 `actual` 中 |
+| `REGEX` | `judgeConfig.pattern`（缺省取 `expected`）能在 `actual` 中 `find()` 命中；非法正则判失败 |
+
+回归判据：`passRate = passed / total * 100`；基线 = 同评测集上一条 `status in (success, failed)` 且 `pass_rate` 非空的运行。
+`passRateDelta = passRate - baselinePassRate`；`delta < -maxRegressionDrop` 即 `regression=1`，`regressed_cases` 列出
+「基线通过、本次未通过」的用例；`status=success` 需 `passRate >= passThreshold` 且 `regression=0`。

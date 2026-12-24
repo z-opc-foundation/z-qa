@@ -24,6 +24,7 @@ z-opc 测试平台（对标 TestRail / MeterSphere）的管理台页面集。跨
 | E2E 会话 | `e2e` | 浏览器会话与动作记录 |
 | 压测管理 | `load` | 压测场景 CRUD + 启停 + 触发运行 + 运行记录指标（QPS / P50 / P95 / P99 / 错误样本）与中止 |
 | 混沌工程 | `chaos` | 故障注入实验 CRUD + 启停（LATENCY / HTTP_ERROR / TIMEOUT / ABORT）+ 注入事件记录 |
+| AI 评测 | `eval` | 评测集/用例 CRUD + 触发回归 + 运行记录与逐用例结果（通过率 / 基线变化 / 回归用例） |
 | 组件文档 | `docs` | 本文件渲染页 |
 
 ---
@@ -172,6 +173,25 @@ configureQa({ apiBase: '/api' });   // 默认即 '/api'
 故障类型：`LATENCY`（`{"delayMs":500}` 延迟后正常请求）、`HTTP_ERROR`（`{"status":503,"body":"..."}` 直接伪造响应）、`TIMEOUT`（`{"delayMs":0}` 触发超时）、`ABORT`（直接断连）。
 实验默认 `enabled=0`；启用后在 `ApiStepExecutor` 发请求前按 URL glob/子串 + HTTP 方法 + 注入概率命中，失败信息追加 `[CHAOS:code/type]`。
 
+### AI 评测 `/api/qa/eval`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/datasets?keyword=` | 评测集列表 |
+| GET | `/dataset/get?id=` | 单个评测集 |
+| GET | `/cases?datasetId=&keyword=` | 评测用例列表 |
+| GET | `/case/get?id=` | 单个评测用例 |
+| GET | `/runs?datasetId=&limit=` | 运行记录（含通过率 / 基线变化 / 回归用例） |
+| GET | `/run/get?id=` | 单条运行记录 |
+| GET | `/results?runId=&limit=` | 逐用例结果（实际输出 / 判定详情 / 延迟 / token） |
+| POST | `/dataset/add` · `/dataset/update` · `/dataset/remove?id=` · `/dataset/toggle?id=&enabled=` | 评测集 CRUD 与启停 |
+| POST | `/case/add` · `/case/update` · `/case/remove?id=` | 评测用例 CRUD |
+| POST | `/run?datasetId=&triggeredBy=` | 触发异步评测回归，返回运行记录 |
+| POST | `/run/abort?id=` | 中止运行中的评测 |
+
+判定类型：`EXACT` / `CONTAINS`（缺省，关键词全命中）/ `NOT_CONTAINS`（禁用词均不出现）/ `REGEX`（pattern 命中）。
+回归判据：通过率低于 `pass_threshold` 或相对上一条基线跌幅超过 `max_regression_drop` 即 `failed` 并列出 `regressed_cases`。
+
 ### 报告 `/api/qa/report`
 
 | 方法 | 路径 | 说明 |
@@ -205,6 +225,7 @@ configureQa({ apiBase: '/api' });   // 默认即 '/api'
 
 | 版本 | 变更 |
 |------|------|
+| 0.1.13 | 新增「AI 评测」页与 `evalApi` 客户端，菜单同步导出 |
 | 0.1.12 | 新增「压测管理」「混沌工程」页与 `loadApi` / `chaosApi` 客户端，菜单同步导出 |
 | 0.1.2 | 补 §2 列表页四件套（分页 / 搜索 / EmptyState / 操作列规范）；补 §7 文档页；工程侧出 `d.ts`、补 TypeScript 5.9 |
 | 0.1.1 | `file:` 协议改钉 registry 版本；suit 侧加 `LOCAL_SIBLINGS` 源码联调门控 |

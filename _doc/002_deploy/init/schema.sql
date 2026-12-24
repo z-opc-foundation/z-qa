@@ -7,10 +7,11 @@
 -- ⚠️ 第 3 段（patch2）用了存储过程 + DELIMITER，必须走 mysql 客户端执行，
 --    不能塞进 JDBC 单语句通道。
 --
--- 16 张表：z_qa_suite / z_qa_suite_step / z_qa_case / z_qa_plan / z_qa_run /
+-- 20 张表：z_qa_suite / z_qa_suite_step / z_qa_case / z_qa_plan / z_qa_run /
 --         z_qa_run_detail / z_qa_env / z_qa_assert_template / z_qa_schedule /
 --         z_qa_e2e_session / z_qa_e2e_action / z_qa_notify_log /
---         z_qa_load_test / z_qa_load_run / z_qa_chaos_experiment / z_qa_chaos_event
+--         z_qa_load_test / z_qa_load_run / z_qa_chaos_experiment / z_qa_chaos_event /
+--         z_qa_eval_dataset / z_qa_eval_case / z_qa_eval_run / z_qa_eval_result
 -- =============================================================================
 
 -- #################### 第 1 段：基线 8 张表 ####################
@@ -1044,3 +1045,106 @@ CREATE TABLE IF NOT EXISTS `z_qa_chaos_event`
     KEY `idx_chaos_event_exp` (`experiment_id`, `id`),
     KEY `idx_chaos_event_time` (`gmt_create`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA 混沌注入事件';
+
+-- #################### 第 5 段：LLM 评测回归 4 张表 ####################
+-- 全部 CREATE TABLE IF NOT EXISTS，可重复执行。
+-- 数据库: oc (MySQL 8.0.36)；上线前为手工执行，脚本不自动跑。
+
+-- 17. 评测集
+CREATE TABLE IF NOT EXISTS `z_qa_eval_dataset`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `code` VARCHAR(64) NOT NULL COMMENT '评测集编码 (唯一)',
+    `name` VARCHAR(128) NOT NULL COMMENT '评测集名称',
+    `description` VARCHAR(512) NULL COMMENT '描述',
+    `target_url` VARCHAR(1024) NOT NULL COMMENT 'OpenAI 兼容 /v1/chat/completions 地址',
+    `model` VARCHAR(128) NULL COMMENT '模型名',
+    `headers_json` TEXT NULL COMMENT '请求头 JSON (鉴权头等, 不落明文凭据到仓库)',
+    `prompt_template` TEXT NULL COMMENT 'prompt 模板, 支持 {{input}} / ${input} 占位符',
+    `judge_type` VARCHAR(16) NOT NULL DEFAULT 'CONTAINS' COMMENT 'EXACT/CONTAINS/NOT_CONTAINS/REGEX',
+    `judge_config` TEXT NULL COMMENT '判定配置 JSON (keywords/forbidden/pattern)',
+    `pass_threshold` DECIMAL(5, 2) NOT NULL DEFAULT 80.00 COMMENT '通过率阈值 %, 0..100',
+    `max_regression_drop` DECIMAL(5, 2) NOT NULL DEFAULT 0.00 COMMENT '相对基线最大允许跌幅 %, 0..100',
+    `timeout_ms` INT NOT NULL DEFAULT 30000 COMMENT '单用例调用超时毫秒 100..120000',
+    `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用 0/1',
+    `owner` VARCHAR(64) NULL COMMENT '负责人',
+    `tenant_code` VARCHAR(64) NULL DEFAULT 'default' COMMENT '租户',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `gmt_modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_eval_dataset_code` (`code`),
+    KEY `idx_eval_dataset_enabled` (`enabled`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA LLM 评测集';
+
+-- 18. 评测用例
+CREATE TABLE IF NOT EXISTS `z_qa_eval_case`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `dataset_id` BIGINT NOT NULL COMMENT '评测集 ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '用例名称',
+    `input_text` TEXT NOT NULL COMMENT '输入文本 (渲染进 prompt 模板)',
+    `expected_output` TEXT NULL COMMENT '期望输出 (按 judgeType 判定)',
+    `judge_config` TEXT NULL COMMENT '用例级判定配置 JSON, 覆盖评测集配置',
+    `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用 0/1',
+    `tenant_code` VARCHAR(64) NULL DEFAULT 'default' COMMENT '租户',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `gmt_modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_eval_case_dataset` (`dataset_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA LLM 评测用例';
+
+-- 19. 评测运行记录
+CREATE TABLE IF NOT EXISTS `z_qa_eval_run`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `dataset_id` BIGINT NOT NULL COMMENT '评测集 ID',
+    `run_code` VARCHAR(64) NOT NULL COMMENT '运行编码 (唯一)',
+    `status` VARCHAR(16) NOT NULL DEFAULT 'running' COMMENT 'running/success/failed/cancelled',
+    `model` VARCHAR(128) NULL COMMENT '模型快照',
+    `prompt_snapshot` TEXT NULL COMMENT 'prompt 模板快照',
+    `baseline_run_id` BIGINT NULL COMMENT '基线运行 ID',
+    `baseline_pass_rate` DECIMAL(6, 2) NULL COMMENT '基线通过率 %',
+    `total_cases` INT NOT NULL DEFAULT 0 COMMENT '用例总数',
+    `passed_cases` INT NOT NULL DEFAULT 0 COMMENT '通过用例数',
+    `failed_cases` INT NOT NULL DEFAULT 0 COMMENT '失败用例数',
+    `error_cases` INT NOT NULL DEFAULT 0 COMMENT '调用异常用例数',
+    `pass_rate` DECIMAL(6, 2) NULL COMMENT '通过率 %',
+    `pass_threshold` DECIMAL(5, 2) NULL COMMENT '通过率阈值快照',
+    `pass_rate_delta` DECIMAL(6, 2) NULL COMMENT '相对基线变化 (百分点)',
+    `regression` TINYINT NOT NULL DEFAULT 0 COMMENT '是否判回归 0/1',
+    `regressed_cases` TEXT NULL COMMENT '回归用例 JSON 数组',
+    `avg_latency_ms` DECIMAL(12, 2) NULL COMMENT '平均调用延迟毫秒',
+    `total_tokens` BIGINT NULL DEFAULT 0 COMMENT '总 token 数',
+    `elapsed_ms` BIGINT NULL COMMENT '总耗时毫秒',
+    `triggered_by` VARCHAR(64) NULL COMMENT '触发人',
+    `started_at` DATETIME NULL COMMENT '开始时间',
+    `finished_at` DATETIME NULL COMMENT '结束时间',
+    `tenant_code` VARCHAR(64) NULL DEFAULT 'default' COMMENT '租户',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_eval_run_code` (`run_code`),
+    KEY `idx_eval_run_dataset` (`dataset_id`, `id`),
+    KEY `idx_eval_run_status` (`status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA LLM 评测运行记录';
+
+-- 20. 评测逐用例结果
+CREATE TABLE IF NOT EXISTS `z_qa_eval_result`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `run_id` BIGINT NOT NULL COMMENT '运行记录 ID',
+    `case_id` BIGINT NULL COMMENT '评测用例 ID',
+    `case_name` VARCHAR(128) NULL COMMENT '用例名称快照',
+    `input_text` TEXT NULL COMMENT '输入文本快照',
+    `expected_output` TEXT NULL COMMENT '期望输出快照',
+    `actual_output` TEXT NULL COMMENT '模型实际输出 (截断)',
+    `passed` TINYINT NOT NULL DEFAULT 0 COMMENT '是否通过 0/1',
+    `score` DECIMAL(5, 2) NULL COMMENT '得分 (0 或 1)',
+    `judge_detail` TEXT NULL COMMENT '判定详情 JSON',
+    `latency_ms` BIGINT NULL COMMENT '调用延迟毫秒',
+    `tokens` BIGINT NULL COMMENT 'token 数',
+    `error_message` VARCHAR(1024) NULL COMMENT '调用错误信息',
+    `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_eval_result_run` (`run_id`, `id`),
+    KEY `idx_eval_result_case` (`case_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'QA LLM 评测逐用例结果';

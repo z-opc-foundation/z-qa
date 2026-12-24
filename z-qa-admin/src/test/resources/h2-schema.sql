@@ -80,3 +80,82 @@ CREATE TABLE IF NOT EXISTS z_qa_chaos_event (
     detail VARCHAR(255),
     gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS z_qa_eval_dataset (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(128) NOT NULL,
+    description VARCHAR(512),
+    target_url VARCHAR(1024) NOT NULL,
+    model VARCHAR(128),
+    headers_json TEXT,
+    prompt_template TEXT,
+    judge_type VARCHAR(16) NOT NULL DEFAULT 'CONTAINS',
+    judge_config TEXT,
+    pass_threshold DECIMAL(5, 2) NOT NULL DEFAULT 80.00,
+    max_regression_drop DECIMAL(5, 2) NOT NULL DEFAULT 0.00,
+    timeout_ms INT NOT NULL DEFAULT 30000,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    owner VARCHAR(64),
+    tenant_code VARCHAR(64) DEFAULT 'default',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS z_qa_eval_case (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dataset_id BIGINT NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    input_text TEXT NOT NULL,
+    expected_output TEXT,
+    judge_config TEXT,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    tenant_code VARCHAR(64) DEFAULT 'default',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS z_qa_eval_run (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dataset_id BIGINT NOT NULL,
+    run_code VARCHAR(64) NOT NULL UNIQUE,
+    status VARCHAR(16) NOT NULL DEFAULT 'running',
+    model VARCHAR(128),
+    prompt_snapshot TEXT,
+    baseline_run_id BIGINT,
+    baseline_pass_rate DECIMAL(6, 2),
+    total_cases INT NOT NULL DEFAULT 0,
+    passed_cases INT NOT NULL DEFAULT 0,
+    failed_cases INT NOT NULL DEFAULT 0,
+    error_cases INT NOT NULL DEFAULT 0,
+    pass_rate DECIMAL(6, 2),
+    pass_threshold DECIMAL(5, 2),
+    pass_rate_delta DECIMAL(6, 2),
+    regression TINYINT NOT NULL DEFAULT 0,
+    regressed_cases TEXT,
+    avg_latency_ms DECIMAL(12, 2),
+    total_tokens BIGINT DEFAULT 0,
+    elapsed_ms BIGINT,
+    triggered_by VARCHAR(64),
+    started_at DATETIME,
+    finished_at DATETIME,
+    tenant_code VARCHAR(64) DEFAULT 'default',
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS z_qa_eval_result (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    run_id BIGINT NOT NULL,
+    case_id BIGINT,
+    case_name VARCHAR(128),
+    input_text TEXT,
+    expected_output TEXT,
+    actual_output TEXT,
+    passed TINYINT NOT NULL DEFAULT 0,
+    score DECIMAL(5, 2),
+    judge_detail TEXT,
+    latency_ms BIGINT,
+    tokens BIGINT,
+    error_message VARCHAR(1024),
+    gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

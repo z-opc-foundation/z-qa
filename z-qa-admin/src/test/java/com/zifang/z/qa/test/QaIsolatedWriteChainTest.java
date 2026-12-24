@@ -97,6 +97,15 @@ class QaIsolatedWriteChainTest {
                 os.write(body);
             }
         });
+        targetServer.createContext("/v1/chat/completions", ex -> {
+            byte[] body = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"北京 上海 晴天\"}}],\"usage\":{\"total_tokens\":9}}"
+                    .getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, body.length);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(body);
+            }
+        });
         targetServer.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(8));
         targetServer.start();
         targetBase = "http://127.0.0.1:" + targetServer.getAddress().getPort();
@@ -237,5 +246,67 @@ class QaIsolatedWriteChainTest {
         List<?> events = (List<?>) json(request("GET", "/api/qa/chaos/events?experimentId=" + chaosId, null))
                 .get("content");
         assertEquals(1, events.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void eval_write_through_http_to_isolated_h2() throws Exception {
+        assertEquals(0, ((List<?>) json(request("GET", "/api/qa/eval/datasets", null)).get("content")).size());
+
+        String dsBody = "{\"code\":\"iso-eval\",\"name\":\"隔离评测\",\"targetUrl\":\"" + targetBase
+                + "/v1/chat/completions\",\"model\":\"test-model\",\"promptTemplate\":\"问: {{input}}\","
+                + "\"judgeType\":\"CONTAINS\",\"passThreshold\":100,\"maxRegressionDrop\":0,\"timeoutMs\":3000}";
+        long dsId = asLong(json(request("POST", "/api/qa/eval/dataset/add", dsBody)).get("content"));
+        assertTrue(dsId > 0);
+
+        Map<String, Object> ds = content(json(request("GET", "/api/qa/eval/dataset/get?id=" + dsId, null)));
+        assertEquals("iso-eval", ds.get("code"));
+        assertEquals("CONTAINS", ds.get("judgeType"));
+        assertEquals(100.0, ((Number) ds.get("passThreshold")).doubleValue(), 0.001);
+
+        String caseBody = "{\"datasetId\":" + dsId + ",\"name\":\"天气\",\"inputText\":\"北京天气\","
+                + "\"expectedOutput\":\"北京|上海\"}";
+        long caseId = asLong(json(request("POST", "/api/qa/eval/case/add", caseBody)).get("content"));
+        assertTrue(caseId > 0);
+        List<?> cases = (List<?>) json(request("GET", "/api/qa/eval/cases?datasetId=" + dsId, null)).get("content");
+        assertEquals(1, cases.size());
+
+        Map<String, Object> run = content(json(request("POST", "/api/qa/eval/run?datasetId=" + dsId
+                + "&triggeredBy=iso", null)));
+        long runId = asLong(run.get("id"));
+        assertTrue(runId > 0);
+        assertEquals("running", String.valueOf(run.get("status")).toLowerCase());
+
+        Map<String, Object> finished = null;
+        for (int i = 0; i < 80; i++) {
+            Map<String, Object> got = content(json(request("GET", "/api/qa/eval/run/get?id=" + runId, null)));
+            if (!"running".equalsIgnoreCase(String.valueOf(got.get("status")))) {
+                finished = got;
+                break;
+            }
+            Thread.sleep(100);
+        }
+        assertNotNull(finished, "eval run should finish");
+        assertEquals("success", finished.get("status"));
+        assertEquals(1L, asLong(finished.get("totalCases")));
+        assertEquals(1L, asLong(finished.get("passedCases")));
+        assertEquals(0L, asLong(finished.get("failedCases")));
+        assertEquals(100.0, ((Number) finished.get("passRate")).doubleValue(), 0.001);
+        assertEquals(9L, asLong(finished.get("totalTokens")));
+        assertEquals(0L, asLong(finished.get("regression")));
+
+        List<?> results = (List<?>) json(request("GET", "/api/qa/eval/results?runId=" + runId, null)).get("content");
+        assertEquals(1, results.size());
+        Map<String, Object> r0 = (Map<String, Object>) results.get(0);
+        assertEquals(1L, asLong(r0.get("passed")));
+        assertEquals("北京 上海 晴天", r0.get("actualOutput"));
+
+        try (Connection c = DriverManager.getConnection(H2_URL, "sa", "");
+             Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT status, passed_cases FROM z_qa_eval_run WHERE id=" + runId)) {
+            assertTrue(rs.next());
+            assertEquals("success", rs.getString(1));
+            assertEquals(1, rs.getInt(2));
+        }
     }
 }

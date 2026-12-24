@@ -138,3 +138,23 @@ export const chaosApi = {
     toggle: (id, enabled) => request.post('/qa/chaos/toggle', null, {params: {id, enabled}}),
     events: (params?) => request.get('/qa/chaos/events', {params}),
 };
+
+// ============ AI 评测回归 (LLM Eval) ============
+export const evalApi = {
+    datasets: (params?) => request.get('/qa/eval/datasets', {params}),
+    getDataset: (id) => request.get('/qa/eval/dataset/get', {params: {id}}),
+    addDataset: (data) => request.post('/qa/eval/dataset/add', data),
+    updateDataset: (data) => request.post('/qa/eval/dataset/update', data),
+    removeDataset: (id) => request.post('/qa/eval/dataset/remove', null, {params: {id}}),
+    toggleDataset: (id, enabled) => request.post('/qa/eval/dataset/toggle', null, {params: {id, enabled}}),
+    cases: (params?) => request.get('/qa/eval/cases', {params}),
+    getCase: (id) => request.get('/qa/eval/case/get', {params: {id}}),
+    addCase: (data) => request.post('/qa/eval/case/add', data),
+    updateCase: (data) => request.post('/qa/eval/case/update', data),
+    removeCase: (id) => request.post('/qa/eval/case/remove', null, {params: {id}}),
+    run: (datasetId, triggeredBy?) => request.post('/qa/eval/run', null, {params: {datasetId, triggeredBy}}),
+    abortRun: (id) => request.post('/qa/eval/run/abort', null, {params: {id}}),
+    runs: (datasetId, limit?) => request.get('/qa/eval/runs', {params: {datasetId, limit}}),
+    getRun: (id) => request.get('/qa/eval/run/get', {params: {id}}),
+    results: (runId, limit?) => request.get('/qa/eval/results', {params: {runId, limit}}),
+};

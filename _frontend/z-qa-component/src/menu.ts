@@ -26,5 +26,6 @@ export const QA_SUB_MENU: QaSubMenuItem[] = [
     {key: 'e2e', label: 'E2E 测试', title: '浏览器自动化测试'},
     {key: 'load', label: '压测管理', title: '并发压测场景与指标'},
     {key: 'chaos', label: '混沌工程', title: '故障注入实验与事件'},
+    {key: 'eval', label: 'AI 评测', title: 'LLM 评测回归'},
     {key: 'envs', label: '环境管理', title: '多环境变量管理'},
 ];
