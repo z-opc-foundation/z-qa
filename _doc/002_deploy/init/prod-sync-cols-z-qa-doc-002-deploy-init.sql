@@ -62,3 +62,14 @@ INSERT INTO `_zopc_prod_sync_cols_z-qa-doc-002-deploy-init` (tbl, col, defn) VAL
 CALL `zopc_sync_prod_cols_z-qa-doc-002-deploy-init`();
 DROP PROCEDURE IF EXISTS `zopc_sync_prod_cols_z-qa-doc-002-deploy-init`;
 DROP TEMPORARY TABLE IF EXISTS `_zopc_prod_sync_cols_z-qa-doc-002-deploy-init`;
+
+
+-- 2026-12-25: 011 ⑩ 性能基线对比 — z_qa_load_run 加 6 列 / z_qa_load_test 加 1 列 (幂等, 只加不改)
+INSERT INTO `_zopc_prod_sync_cols_z-qa-doc-002-deploy-init` (tbl, col, defn) VALUES
+  ('z_qa_load_run', 'baseline_run_id', 'BIGINT NULL COMMENT '性能基线运行 ID (同场景上一条 success)''),
+  ('z_qa_load_run', 'baseline_p95_ms', 'BIGINT NULL COMMENT '基线 P95 毫秒''),
+  ('z_qa_load_run', 'baseline_qps', 'DECIMAL(12, 2) NULL COMMENT '基线 QPS''),
+  ('z_qa_load_run', 'p95_delta_percent', 'DECIMAL(8, 2) NULL COMMENT 'P95 相对基线变化 % (正=劣化)''),
+  ('z_qa_load_run', 'qps_delta_percent', 'DECIMAL(8, 2) NULL COMMENT 'QPS 相对基线变化 % (负=劣化)''),
+  ('z_qa_load_run', 'regression', 'TINYINT NULL DEFAULT 0 COMMENT '性能回归: 1=P95 涨幅/QPS 跌幅超场景阈值''),
+  ('z_qa_load_test', 'baseline_max_p95_increase_percent', 'DECIMAL(6, 2) NULL DEFAULT 20.00 COMMENT '基线对比: P95 相对上一条 success 允许涨幅 % (空=20)'');

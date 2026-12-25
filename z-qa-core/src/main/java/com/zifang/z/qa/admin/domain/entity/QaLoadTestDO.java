@@ -76,6 +76,10 @@ public class QaLoadTestDO implements Serializable {
     @BizField(name = "maxP95Ms", type = BizField.FieldType.INTEGER)
     private Integer maxP95Ms;
 
+    @TableField("baseline_max_p95_increase_percent")
+    @BizField(name = "baselineMaxP95IncreasePercent", type = BizField.FieldType.DECIMAL)
+    private Double baselineMaxP95IncreasePercent;
+
     @TableField("enabled")
     @BizField(name = "enabled", type = BizField.FieldType.INTEGER)
     private Integer enabled;
@@ -214,6 +218,14 @@ public class QaLoadTestDO implements Serializable {
 
     public void setMaxP95Ms(Integer maxP95Ms) {
         this.maxP95Ms = maxP95Ms;
+    }
+
+    public Double getBaselineMaxP95IncreasePercent() {
+        return baselineMaxP95IncreasePercent;
+    }
+
+    public void setBaselineMaxP95IncreasePercent(Double baselineMaxP95IncreasePercent) {
+        this.baselineMaxP95IncreasePercent = baselineMaxP95IncreasePercent;
     }
 
     public Integer getEnabled() {

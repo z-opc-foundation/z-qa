@@ -52,6 +52,18 @@ public class QaLoadRunResp implements Serializable {
 
     private Double qps;
 
+    private Long baselineRunId;
+
+    private Long baselineP95Ms;
+
+    private Double baselineQps;
+
+    private Double p95DeltaPercent;
+
+    private Double qpsDeltaPercent;
+
+    private Integer regression;
+
     private String statusCounts;
 
     private String errorSamples;
@@ -236,6 +248,54 @@ public class QaLoadRunResp implements Serializable {
 
     public void setQps(Double qps) {
         this.qps = qps;
+    }
+
+    public Long getBaselineRunId() {
+        return baselineRunId;
+    }
+
+    public void setBaselineRunId(Long baselineRunId) {
+        this.baselineRunId = baselineRunId;
+    }
+
+    public Long getBaselineP95Ms() {
+        return baselineP95Ms;
+    }
+
+    public void setBaselineP95Ms(Long baselineP95Ms) {
+        this.baselineP95Ms = baselineP95Ms;
+    }
+
+    public Double getBaselineQps() {
+        return baselineQps;
+    }
+
+    public void setBaselineQps(Double baselineQps) {
+        this.baselineQps = baselineQps;
+    }
+
+    public Double getP95DeltaPercent() {
+        return p95DeltaPercent;
+    }
+
+    public void setP95DeltaPercent(Double p95DeltaPercent) {
+        this.p95DeltaPercent = p95DeltaPercent;
+    }
+
+    public Double getQpsDeltaPercent() {
+        return qpsDeltaPercent;
+    }
+
+    public void setQpsDeltaPercent(Double qpsDeltaPercent) {
+        this.qpsDeltaPercent = qpsDeltaPercent;
+    }
+
+    public Integer getRegression() {
+        return regression;
+    }
+
+    public void setRegression(Integer regression) {
+        this.regression = regression;
     }
 
     public String getStatusCounts() {

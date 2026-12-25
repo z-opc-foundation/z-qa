@@ -104,6 +104,30 @@ public class QaLoadRunDO implements Serializable {
     @BizField(name = "qps", type = BizField.FieldType.DECIMAL)
     private Double qps;
 
+    @TableField("baseline_run_id")
+    @BizField(name = "baselineRunId", type = BizField.FieldType.INTEGER)
+    private Long baselineRunId;
+
+    @TableField("baseline_p95_ms")
+    @BizField(name = "baselineP95Ms", type = BizField.FieldType.INTEGER)
+    private Long baselineP95Ms;
+
+    @TableField("baseline_qps")
+    @BizField(name = "baselineQps", type = BizField.FieldType.DECIMAL)
+    private Double baselineQps;
+
+    @TableField("p95_delta_percent")
+    @BizField(name = "p95DeltaPercent", type = BizField.FieldType.DECIMAL)
+    private Double p95DeltaPercent;
+
+    @TableField("qps_delta_percent")
+    @BizField(name = "qpsDeltaPercent", type = BizField.FieldType.DECIMAL)
+    private Double qpsDeltaPercent;
+
+    @TableField("regression")
+    @BizField(name = "regression", type = BizField.FieldType.INTEGER)
+    private Integer regression;
+
     @TableField("status_counts")
     @BizField(name = "statusCounts", type = BizField.FieldType.JSON)
     private String statusCounts;
@@ -298,6 +322,54 @@ public class QaLoadRunDO implements Serializable {
 
     public void setQps(Double qps) {
         this.qps = qps;
+    }
+
+    public Long getBaselineRunId() {
+        return baselineRunId;
+    }
+
+    public void setBaselineRunId(Long baselineRunId) {
+        this.baselineRunId = baselineRunId;
+    }
+
+    public Long getBaselineP95Ms() {
+        return baselineP95Ms;
+    }
+
+    public void setBaselineP95Ms(Long baselineP95Ms) {
+        this.baselineP95Ms = baselineP95Ms;
+    }
+
+    public Double getBaselineQps() {
+        return baselineQps;
+    }
+
+    public void setBaselineQps(Double baselineQps) {
+        this.baselineQps = baselineQps;
+    }
+
+    public Double getP95DeltaPercent() {
+        return p95DeltaPercent;
+    }
+
+    public void setP95DeltaPercent(Double p95DeltaPercent) {
+        this.p95DeltaPercent = p95DeltaPercent;
+    }
+
+    public Double getQpsDeltaPercent() {
+        return qpsDeltaPercent;
+    }
+
+    public void setQpsDeltaPercent(Double qpsDeltaPercent) {
+        this.qpsDeltaPercent = qpsDeltaPercent;
+    }
+
+    public Integer getRegression() {
+        return regression;
+    }
+
+    public void setRegression(Integer regression) {
+        this.regression = regression;
     }
 
     public String getStatusCounts() {

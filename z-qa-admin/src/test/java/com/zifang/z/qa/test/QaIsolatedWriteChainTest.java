@@ -211,8 +211,27 @@ class QaIsolatedWriteChainTest {
         assertTrue(asLong(finished.get("successRequests")) > 0);
         assertEquals(0L, asLong(finished.get("failedRequests")));
 
+
+        // 011 ⑩ 性能基线对比：第二条 success run 应带基线（同场景上一条 success）
+        Map<String, Object> run2 = content(json(request("POST", "/api/qa/load/run?id=" + loadId, null)));
+        long runId2 = asLong(run2.get("id"));
+        Map<String, Object> finished2 = null;
+        for (int i = 0; i < 80; i++) {
+            Map<String, Object> got = json(request("GET", "/api/qa/load/run/get?id=" + runId2, null));
+            Map<String, Object> runContent = (Map<String, Object>) got.get("content");
+            if (!"running".equalsIgnoreCase(String.valueOf(runContent.get("status")))) {
+                finished2 = runContent;
+                break;
+            }
+            Thread.sleep(100);
+        }
+        assertNotNull(finished2, "second load run should finish");
+        assertEquals(runId, asLong(finished2.get("baselineRunId")), "基线=同场景第一条 success run");
+        assertNotNull(finished2.get("p95DeltaPercent"), "P95 相对基线变化要落列");
+        assertNotNull(finished2.get("regression"), "回归标记要落列");
+
         List<?> runs = (List<?>) json(request("GET", "/api/qa/load/runs?loadTestId=" + loadId, null)).get("content");
-        assertEquals(1, runs.size());
+        assertEquals(2, runs.size());
         try (Connection c = DriverManager.getConnection(H2_URL, "sa", "");
              Statement st = c.createStatement();
              ResultSet rs = st.executeQuery("SELECT status, total_requests FROM z_qa_load_run WHERE id=" + runId)) {

@@ -144,6 +144,12 @@ public class QaLoadTestServiceImpl implements QaLoadTestService {
         run.setStartedAt(now);
         run.setTriggeredBy(triggeredBy == null || triggeredBy.trim().isEmpty() ? "manual" : triggeredBy.trim());
         run.setGmtCreate(now);
+        QaLoadRunDO baseline = findBaselineRun(test.getId(), null);
+        if (baseline != null) {
+            run.setBaselineRunId(baseline.getId());
+            run.setBaselineP95Ms(baseline.getP95Ms());
+            run.setBaselineQps(baseline.getQps());
+        }
         loadRunMapper.insert(run);
 
         final Long runId = run.getId();
@@ -217,6 +223,7 @@ public class QaLoadTestServiceImpl implements QaLoadTestService {
                 run.setStatus("cancelled");
             } else {
                 run.setStatus(isPassed(test, stats) ? "success" : "failed");
+                compareWithBaseline(test, run);
             }
         } catch (Exception e) {
             log.error("load run failed: runId={}, testId={}", runId, test.getId(), e);
@@ -234,6 +241,60 @@ public class QaLoadTestServiceImpl implements QaLoadTestService {
             }
             abortFlags.remove(runId);
         }
+    }
+
+    /** 同场景上一条成功运行作为性能基线（excludeRunId 供结果重算用，可空）。 */
+    private QaLoadRunDO findBaselineRun(Long loadTestId, Long excludeRunId) {
+        QueryWrapper<QaLoadRunDO> q = new QueryWrapper<>();
+        q.eq("load_test_id", loadTestId)
+                .eq("status", "success")
+                .isNotNull("p95_ms");
+        if (excludeRunId != null) {
+            q.ne("id", excludeRunId);
+        }
+        q.orderByDesc("id").last("LIMIT 1");
+        return loadRunMapper.selectOne(q);
+    }
+
+    /**
+     * 基线对比（011 ⑩ 性能基线）：p95 涨幅 / qps 跌幅按场景阈值判 regression；
+     * 对比只做标记不改原闸门结论 —— status 仍由 maxErrorRate / maxP95 决定。
+     */
+    private void compareWithBaseline(QaLoadTestDO test, QaLoadRunDO run) {
+        try {
+            if (run.getP95Ms() == null) {
+                return;
+            }
+            QaLoadRunDO baseline = findBaselineRun(run.getLoadTestId(), run.getId());
+            if (baseline == null) {
+                run.setRegression(0);
+                return;
+            }
+            run.setBaselineRunId(baseline.getId());
+            run.setBaselineP95Ms(baseline.getP95Ms());
+            run.setBaselineQps(baseline.getQps());
+            double allowIncrease = test.getBaselineMaxP95IncreasePercent() == null
+                    ? 20.0 : test.getBaselineMaxP95IncreasePercent();
+            if (baseline.getP95Ms() != null && baseline.getP95Ms() > 0) {
+                double delta = (run.getP95Ms() - baseline.getP95Ms()) * 100.0 / baseline.getP95Ms();
+                run.setP95DeltaPercent(round2(delta));
+            }
+            if (baseline.getQps() != null && baseline.getQps() > 0 && run.getQps() != null) {
+                double delta = (run.getQps() - baseline.getQps()) * 100.0 / baseline.getQps();
+                run.setQpsDeltaPercent(round2(delta));
+            }
+            double p95Delta = run.getP95DeltaPercent() == null ? 0.0 : run.getP95DeltaPercent();
+            double qpsDelta = run.getQpsDeltaPercent() == null
+                    ? (run.getQps() == null ? 0.0 : 0.0) : run.getQpsDeltaPercent();
+            run.setRegression(p95Delta > allowIncrease || qpsDelta < -Math.abs(allowIncrease) ? 1 : 0);
+        } catch (Exception e) {
+            log.warn("load baseline compare failed: runId={}, err={}", run.getId(), e.toString());
+            run.setRegression(run.getRegression() == null ? 0 : run.getRegression());
+        }
+    }
+
+    private static double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
     }
 
     private void applyStats(QaLoadRunDO run, QaLoadEngine.LoadStats stats) {
